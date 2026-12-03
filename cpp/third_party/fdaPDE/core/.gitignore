@@ -1,0 +1,12 @@
+*.txt
+*.json
+*.cmake
+*Makefile
+*.Rhistory
+*.tar.gz
+*.RData
+*.o
+*.so
+test/fdapde_test
+test/.cache
+test/build/

@@ -1,0 +1,793 @@
+build_northitaly_map <- function(sh_area,
+                                 values_vec,
+                                 title_str,
+                                 fill_scale,
+                                 hide_legend = FALSE) {
+  suppressPackageStartupMessages(requireNamespace("sf", quietly = TRUE))
+  sh_plot <- sh_area
+  sh_plot$fill_val <- values_vec
+
+  p <- ggplot2::ggplot(data = sh_plot) +
+    ggplot2::theme(
+      panel.background = ggplot2::element_blank(),
+      title = ggplot2::element_text(face = "bold"),
+      axis.title = ggplot2::element_blank(),
+      axis.text = ggplot2::element_blank(),
+      axis.ticks = ggplot2::element_blank()
+    ) +
+    ggplot2::ggtitle(title_str) +
+    ggplot2::geom_sf(
+      ggplot2::aes(fill = fill_val),
+      linetype = 1,
+      linewidth = 0.1,
+      na.rm = TRUE
+    ) +
+    fill_scale
+
+  if (isTRUE(hide_legend)) {
+    p <- p + ggplot2::theme(legend.position = "none")
+  }
+  p
+}
+
+plot_exceedance_prob_map <- function(sh_area, df_exc_prob, out_path, threshold = 50) {
+  vals <- df_exc_prob$z[match(as.character(sh_area$id_area), as.character(df_exc_prob$id_area))]
+  p <- build_northitaly_map(
+    sh_area = sh_area,
+    values_vec = vals,
+    title_str = paste0("Exceeding ", threshold, " mug/m^3 probability"),
+    fill_scale = ggplot2::scale_fill_gradientn(
+      colors = viridis::viridis(100),
+      name = "",
+      limits = NULL,
+      na.value = "transparent"
+    )
+  )
+  ggplot2::ggsave(filename = out_path, plot = p, device = "pdf", width = 10, height = 7)
+  invisible(p)
+}
+
+plot_exceedance_days_map <- function(sh_area, df_exc_days, out_path, threshold = 50, days_limit = 35) {
+  vals <- df_exc_days$exceeds_days_limit[match(as.character(sh_area$id_area), as.character(df_exc_days$id_area))]
+  p <- build_northitaly_map(
+    sh_area = sh_area,
+    values_vec = vals,
+    title_str = paste0("Exceeding ", threshold, " mug/m^3 for > ", days_limit, " days"),
+    fill_scale = ggplot2::scale_fill_manual(
+      values = c("TRUE" = "red", "FALSE" = NA),
+      guide = "none",
+      na.value = "transparent"
+    ),
+    hide_legend = TRUE
+  )
+  ggplot2::ggsave(filename = out_path, plot = p, device = "pdf", width = 10, height = 7)
+  invisible(p)
+}
+
+plot_q95_map <- function(sh_area, df_q95, out_path) {
+  vals <- df_q95$z[match(as.character(sh_area$id_area), as.character(df_q95$id_area))]
+  p <- build_northitaly_map(
+    sh_area = sh_area,
+    values_vec = vals,
+    title_str = "95% quantile",
+    fill_scale = ggplot2::scale_fill_gradientn(
+      colors = viridis::viridis(100),
+      name = "",
+      na.value = "transparent"
+    )
+  )
+  ggplot2::ggsave(filename = out_path, plot = p, device = "pdf", width = 10, height = 7)
+  invisible(p)
+}
+
+plot_showcase_densities <- function(densities_list, out_path, xmax_plot = NULL) {
+  comuni_names <- names(densities_list)
+  col_densities <- vapply(densities_list, function(x) x$color, character(1))
+
+  font_axis <- 2.5
+  font_labels <- 3
+  xmin_plot <- 10
+  if (is.null(xmax_plot)) {
+    xmax_plot <- max(vapply(densities_list, function(x) max(x$support, na.rm = TRUE), numeric(1)))
+  }
+  ymax_plot <- max(vapply(densities_list, function(x) max(x$density, na.rm = TRUE), numeric(1)))
+
+  grDevices::pdf(file = out_path, height = 10, width = 10)
+  on.exit(grDevices::dev.off(), add = TRUE)
+
+  graphics::par(mfrow = c(1, 1), oma = c(1.8, 1, 0, 1))
+  for (i in seq_along(densities_list)) {
+    seq_x <- densities_list[[i]]$support
+    dens_i <- densities_list[[i]]$density
+    if (i == 1L) {
+      graphics::plot(
+        x = seq_x, y = dens_i,
+        type = "l", lwd = 1.25,
+        main = "", xlab = "", ylab = "",
+        col = col_densities[i], xaxt = "n", yaxt = "n",
+        xlim = c(xmin_plot, xmax_plot), ylim = c(0, ymax_plot)
+      )
+    } else {
+      graphics::points(
+        x = seq_x, y = dens_i,
+        type = "l", lwd = 1.25,
+        main = "", xlab = "", ylab = "",
+        col = col_densities[i], xaxt = "n", yaxt = "n"
+      )
+    }
+
+    graphics::polygon(
+      x = c(min(seq_x), seq_x, max(seq_x)),
+      y = c(0, dens_i, 0),
+      col = grDevices::adjustcolor(col_densities[i], alpha.f = 0.5),
+      border = NA
+    )
+  }
+
+  xticks <- seq(xmin_plot, floor(xmax_plot), by = 15)
+  yticks <- seq(0, ymax_plot, by = 0.025)
+  graphics::axis(1, at = xticks, labels = FALSE, lwd.ticks = 2)
+  graphics::axis(2, at = yticks, labels = FALSE, lwd.ticks = 2)
+  graphics::mtext(xticks, side = 1, line = 2, at = xticks, cex = font_axis)
+  graphics::mtext(yticks, side = 2, line = 1.5, at = yticks, cex = font_axis)
+  graphics::mtext(expression("PM"[10] ~ "[" ~ mu ~ g/m^3 ~ "]"), cex = font_labels, side = 1, line = 6)
+  graphics::legend(
+    "topright",
+    legend = comuni_names,
+    col = col_densities,
+    pch = 19,
+    cex = 2.25
+  )
+
+  invisible(out_path)
+}
+
+get_paper_method_colors <- function() {
+  mako_pal <- viridis::mako(100)[c(15, 32, 48, 65, 82)]
+  c(
+    "CFRK"      = mako_pal[3L],
+    "MQSR"      = mako_pal[2L],
+    "BSA-FRK"   = mako_pal[1L],
+    "UBK"       = mako_pal[4L],
+    "Frechet"   = mako_pal[5L],
+    "Empirical" = "navyblue"
+  )
+}
+
+plot_cv_showcase_densities <- function(plot_data_list, out_path) {
+  cols_m   <- get_paper_method_colors()
+  mqsr_col <- colorspace::lighten(cols_m[["MQSR"]], amount = 0.15)
+  bsa_col  <- colorspace::lighten(cols_m[["BSA-FRK"]], amount = 0.15)
+  has_bsa  <- any(vapply(plot_data_list, function(item) !is.null(item$bsa_pdf_df), logical(1)))
+  active_models <- if (has_bsa) c("MQSR", "BSA-FRK") else "MQSR"
+
+  global_xmin <- Inf
+  global_xmax <- -Inf
+  global_ymax <- -Inf
+
+  for (item in plot_data_list) {
+    vals <- item$emp_data
+    pdf_df <- item$pdf_df
+    x_all <- c(vals, pdf_df$x)
+    y_all <- pdf_df$pdf
+    if (!is.null(item$bsa_pdf_df)) {
+      x_all <- c(x_all, item$bsa_pdf_df$x)
+      y_all <- c(y_all, item$bsa_pdf_df$pdf)
+    }
+    global_xmin <- min(global_xmin, min(x_all, na.rm = TRUE))
+    global_xmax <- max(global_xmax, max(x_all, na.rm = TRUE))
+    hist_max <- max(graphics::hist(vals, breaks = 20, plot = FALSE)$density, na.rm = TRUE)
+    global_ymax <- max(global_ymax, hist_max, max(y_all, na.rm = TRUE))
+  }
+
+  plots <- vector("list", length(plot_data_list))
+  for (i in seq_along(plot_data_list)) {
+    item <- plot_data_list[[i]]
+    df_emp <- data.frame(val = item$emp_data)
+    p <- ggplot2::ggplot() +
+      ggplot2::geom_histogram(
+        data = df_emp,
+        ggplot2::aes(x = val, y = ggplot2::after_stat(density), fill = "Test data"),
+        bins = 20,
+        color = "white"
+      ) +
+      ggplot2::geom_line(
+        data = item$pdf_df,
+        ggplot2::aes(x = x, y = pdf, color = "MQSR", linetype = "MQSR"),
+        linewidth = 1.5
+      )
+
+    if (!is.null(item$bsa_pdf_df)) {
+      p <- p + ggplot2::geom_line(
+        data = item$bsa_pdf_df,
+        ggplot2::aes(x = x, y = pdf, color = "BSA-FRK", linetype = "BSA-FRK"),
+        linewidth = 1.5
+      )
+    }
+
+    p <- p +
+      ggplot2::scale_fill_manual(name = "", values = c("Test data" = "lightgray")) +
+      ggplot2::scale_color_manual(
+        name = "",
+        values = c("MQSR" = mqsr_col, "BSA-FRK" = bsa_col),
+        breaks = active_models
+      ) +
+      ggplot2::scale_linetype_manual(
+        name = "",
+        values = c("MQSR" = "dotdash", "BSA-FRK" = "dashed"),
+        breaks = active_models
+      ) +
+      ggplot2::labs(
+        title = item$name,
+        x = expression(PM[10] ~ (mu * g / m^3)),
+        y = ""
+      ) +
+      ggplot2::theme_minimal() +
+      ggplot2::theme(
+        plot.title = ggplot2::element_text(size = 15, face = "bold"),
+        axis.title = ggplot2::element_text(size = 17),
+        axis.text = ggplot2::element_text(size = 15),
+        legend.position = "none"
+      ) +
+      ggplot2::coord_cartesian(xlim = c(global_xmin, global_xmax), ylim = c(0, global_ymax))
+
+    if (i >= 2L) {
+      p <- p + ggplot2::theme(
+        axis.text.y = ggplot2::element_blank(),
+        axis.ticks.y = ggplot2::element_blank()
+      )
+    }
+    plots[[i]] <- p
+  }
+
+  if (length(plots) >= 2L) {
+    plots[[2L]] <- plots[[2L]] +
+      ggplot2::theme(
+        legend.position = c(0.9, 0.98),
+        legend.justification = c(1, 1),
+        legend.spacing.y = grid::unit(0, "cm"),
+        legend.margin = ggplot2::margin(0, 0, 0, 0),
+        legend.box.margin = ggplot2::margin(0, 0, 0, 0),
+        legend.background = ggplot2::element_rect(fill = "white", color = NA),
+        legend.text = ggplot2::element_text(size = 15),
+        legend.key.size = grid::unit(1.2, "cm"),
+        legend.key.width = grid::unit(1.8, "cm")
+      ) +
+      ggplot2::guides(
+        fill = ggplot2::guide_legend(byrow = TRUE),
+        color = ggplot2::guide_legend(byrow = TRUE),
+        linetype = ggplot2::guide_legend(byrow = TRUE)
+      )
+  }
+
+  combined <- gridExtra::arrangeGrob(grobs = plots, nrow = 1)
+  ggplot2::ggsave(
+    filename = out_path,
+    plot = combined,
+    device = "pdf",
+    width = 6 * length(plots),
+    height = 4,
+    limitsize = FALSE
+  )
+  invisible(out_path)
+}
+
+plot_who_short_term_map <- function(sh_area, df_who_short, out_path) {
+  cols_who_st <- c(
+    "<= 45 (AQG)"       = "#2b83ba",
+    "(45, 50] (IT4)"    = "#abdda4",
+    "(50, 75] (IT3)"    = "#ffffbf",
+    "(75, 100] (IT2)"   = "#fdae61",
+    "(100, 150] (IT1)"  = "#d7191c",
+    "> 150 (Oltre IT1)" = "#5e0000"
+  )
+  sh_plot <- sh_area
+  sh_plot$who_target_st <- df_who_short$who_target[match(as.character(sh_area$id_area), as.character(df_who_short$id_area))]
+
+  p <- ggplot2::ggplot(data = sh_plot) +
+    ggplot2::theme(
+      panel.background = ggplot2::element_blank(),
+      title = ggplot2::element_text(face = "bold"),
+      axis.title = ggplot2::element_blank(),
+      axis.text = ggplot2::element_blank(),
+      axis.ticks = ggplot2::element_blank(),
+      legend.text = ggplot2::element_text(size = 11),
+      legend.title = ggplot2::element_text(size = 12, face = "bold")
+    ) +
+    ggplot2::ggtitle("WHO Targets (99th Percentile)") +
+    ggplot2::geom_sf(
+      ggplot2::aes(fill = who_target_st),
+      color = "black",
+      linetype = 1,
+      linewidth = 0.05,
+      na.rm = TRUE
+    ) +
+    ggplot2::scale_fill_manual(
+      values = cols_who_st,
+      name = "Target (ug/m^3)",
+      drop = FALSE,
+      na.value = "transparent"
+    )
+  ggplot2::ggsave(filename = out_path, plot = p, device = "pdf", width = 10, height = 7)
+  invisible(p)
+}
+
+plot_cv_boxplots_2x2 <- function(fold_metrics_list, out_path) {
+  ensure_dir(dirname(out_path))
+  cols_m <- get_paper_method_colors()
+
+  raw_names <- names(fold_metrics_list)
+  norm_names <- ifelse(raw_names == "Naive", "Empirical", raw_names)
+  names(fold_metrics_list) <- norm_names
+
+  all_df <- do.call(rbind, lapply(names(fold_metrics_list), function(m_name) {
+    d <- fold_metrics_list[[m_name]]
+    d$Method <- m_name
+    d
+  }))
+
+  exc_order  <- c("Empirical", "UBK", "Frechet", "CFRK", "MQSR", "BSA-FRK")
+  dist_order <- c("Empirical", "Frechet", "MQSR", "BSA-FRK")
+
+  paper_theme <- ggplot2::theme_minimal(base_size = 18) +
+    ggplot2::theme(
+      axis.ticks.x = ggplot2::element_blank(),
+      legend.position = "none"
+    )
+
+  metric_specs <- list(
+    list(col = "RMSE_p",   ylab = "RMSE(p)",                   order = exc_order),
+    list(col = "RMSE_q95", ylab = expression(RMSE(q[0.95])),   order = dist_order),
+    list(col = "W2",       ylab = "Wasserstein error",         order = dist_order),
+    list(col = "CRPS",     ylab = "CRPS",                      order = dist_order)
+  )
+
+  panels <- lapply(metric_specs, function(spec) {
+    sub_df <- all_df[!is.na(all_df[[spec$col]]), , drop = FALSE]
+    lvls <- spec$order[spec$order %in% unique(sub_df$Method)]
+    extra_lvls <- setdiff(unique(sub_df$Method), lvls)
+    lvls <- c(lvls, extra_lvls)
+    sub_df$Method <- factor(sub_df$Method, levels = lvls)
+
+    ggplot2::ggplot(sub_df, ggplot2::aes(x = Method, y = .data[[spec$col]], fill = Method)) +
+      ggplot2::geom_boxplot(
+        color = "black",
+        alpha = 0.7,
+        outlier.colour = "black",
+        outlier.shape = 1
+      ) +
+      ggplot2::scale_fill_manual(values = cols_m) +
+      ggplot2::labs(title = "", y = spec$ylab, x = "") +
+      paper_theme
+  })
+
+  combined <- gridExtra::arrangeGrob(grobs = panels, nrow = 2, ncol = 2)
+  ggplot2::ggsave(
+    filename = out_path,
+    plot = combined,
+    device = "pdf",
+    width = 14,
+    height = 10,
+    bg = "white"
+  )
+  invisible(out_path)
+}
+
+plot_exceedance_prob_multi <- function(sh_area,
+                                       exc_prob_list,
+                                       out_path,
+                                       threshold = 50,
+                                       model_order = c("CFRK", "MQSR", "BSA-FRK")) {
+  ensure_dir(dirname(out_path))
+  avail <- model_order[model_order %in% names(exc_prob_list)]
+  if (length(avail) == 0L) {
+    stop("No model outputs supplied to plot_exceedance_prob_multi().")
+  }
+
+  all_vals <- unlist(lapply(avail, function(m) exc_prob_list[[m]]$z), use.names = FALSE)
+  rng <- range(all_vals, na.rm = TRUE)
+  sh_ids <- as.character(sh_area$id_area)
+
+  panels <- lapply(avail, function(m) {
+    df_m <- exc_prob_list[[m]]
+    vals <- df_m$z[match(sh_ids, as.character(df_m$id_area))]
+    build_northitaly_map(
+      sh_area = sh_area,
+      values_vec = vals,
+      title_str = sprintf("%s: P(PM10 > %d ug/m^3)", m, threshold),
+      fill_scale = ggplot2::scale_fill_gradientn(
+        colors = viridis::viridis(100),
+        name = "",
+        limits = rng,
+        na.value = "transparent"
+      )
+    )
+  })
+
+  combined <- gridExtra::arrangeGrob(grobs = panels, nrow = 1, ncol = length(panels))
+  ggplot2::ggsave(
+    filename = out_path,
+    plot = combined,
+    device = "pdf",
+    width = 6.5 * length(panels),
+    height = 5.5,
+    limitsize = FALSE
+  )
+  invisible(out_path)
+}
+
+plot_exceedance_days_multi <- function(sh_area,
+                                       exc_days_list,
+                                       out_path,
+                                       threshold = 50,
+                                       days_limit = 35,
+                                       model_order = c("CFRK", "MQSR", "BSA-FRK")) {
+  ensure_dir(dirname(out_path))
+  avail <- model_order[model_order %in% names(exc_days_list)]
+  if (length(avail) == 0L) {
+    stop("No model outputs supplied to plot_exceedance_days_multi().")
+  }
+
+  sh_ids <- as.character(sh_area$id_area)
+  panels <- lapply(avail, function(m) {
+    df_m <- exc_days_list[[m]]
+    vals <- df_m$exceeds_days_limit[match(sh_ids, as.character(df_m$id_area))]
+    n_nc <- sum(vals, na.rm = TRUE)
+    n_tot <- sum(!is.na(vals))
+    build_northitaly_map(
+      sh_area = sh_area,
+      values_vec = vals,
+      title_str = sprintf("%s: > %d days > %d ug/m^3 (%d/%d)", m, days_limit, threshold, n_nc, n_tot),
+      fill_scale = ggplot2::scale_fill_manual(
+        values = c("TRUE" = "red", "FALSE" = NA),
+        guide = "none",
+        na.value = "transparent"
+      ),
+      hide_legend = TRUE
+    )
+  })
+
+  combined <- gridExtra::arrangeGrob(grobs = panels, nrow = 1, ncol = length(panels))
+  ggplot2::ggsave(
+    filename = out_path,
+    plot = combined,
+    device = "pdf",
+    width = 6.0 * length(panels),
+    height = 5.5,
+    limitsize = FALSE
+  )
+  invisible(out_path)
+}
+
+plot_compliance_agreement_trafficlight <- function(sh_area,
+                                                   exc_days_list,
+                                                   out_path,
+                                                   threshold = 50,
+                                                   days_limit = 35,
+                                                   model_order = c("CFRK", "MQSR", "BSA-FRK")) {
+  ensure_dir(dirname(out_path))
+  avail <- model_order[model_order %in% names(exc_days_list)]
+  if (length(avail) < 2L) {
+    stop("At least two models are required for plot_compliance_agreement_trafficlight().")
+  }
+
+  sh_ids <- as.character(sh_area$id_area)
+  mat_nc <- do.call(cbind, lapply(avail, function(m) {
+    df_m <- exc_days_list[[m]]
+    as.logical(df_m$exceeds_days_limit[match(sh_ids, as.character(df_m$id_area))])
+  }))
+
+  n_models <- length(avail)
+  n_nc_row <- rowSums(mat_nc)
+  status_levels <- c("All compliant", "Disagreement", "All non-compliant")
+  status <- ifelse(
+    is.na(n_nc_row), NA_character_,
+    ifelse(n_nc_row == 0L, status_levels[1L],
+           ifelse(n_nc_row == n_models, status_levels[3L], status_levels[2L]))
+  )
+  status_fct <- factor(status, levels = status_levels)
+
+  counts <- table(status_fct)
+  sub_str <- sprintf(
+    "%s | All compliant: %d | Disagreement: %d | All non-compliant: %d",
+    paste(avail, collapse = " vs "),
+    as.integer(counts[["All compliant"]]),
+    as.integer(counts[["Disagreement"]]),
+    as.integer(counts[["All non-compliant"]])
+  )
+
+  p <- build_northitaly_map(
+    sh_area = sh_area,
+    values_vec = status_fct,
+    title_str = sprintf("Compliance agreement (> %d days > %d ug/m^3)", days_limit, threshold),
+    fill_scale = ggplot2::scale_fill_manual(
+      values = c(
+        "All compliant"     = "#2b9e4b",
+        "Disagreement"      = "#f2c12e",
+        "All non-compliant" = "#d7191c"
+      ),
+      drop = FALSE,
+      na.value = "transparent",
+      name = ""
+    )
+  ) +
+    ggplot2::labs(subtitle = sub_str) +
+    ggplot2::theme(
+      plot.subtitle = ggplot2::element_text(size = 10, hjust = 0.5),
+      legend.position = "bottom"
+    )
+
+  ggplot2::ggsave(filename = out_path, plot = p, device = "pdf", width = 10, height = 7)
+  invisible(list(plot = p, counts = counts, status = status_fct))
+}
+
+plot_q95_multi <- function(sh_area,
+                           q95_list,
+                           out_path,
+                           model_order = c("MQSR", "BSA-FRK")) {
+  ensure_dir(dirname(out_path))
+  avail <- model_order[model_order %in% names(q95_list)]
+  if (length(avail) == 0L) {
+    stop("No model outputs supplied to plot_q95_multi().")
+  }
+
+  all_vals <- unlist(lapply(avail, function(m) q95_list[[m]]$z), use.names = FALSE)
+  rng <- range(all_vals, na.rm = TRUE)
+  sh_ids <- as.character(sh_area$id_area)
+
+  panels <- lapply(avail, function(m) {
+    df_m <- q95_list[[m]]
+    vals <- df_m$z[match(sh_ids, as.character(df_m$id_area))]
+    build_northitaly_map(
+      sh_area = sh_area,
+      values_vec = vals,
+      title_str = sprintf("%s: 95%% quantile", m),
+      fill_scale = ggplot2::scale_fill_gradientn(
+        colors = viridis::viridis(100),
+        name = "",
+        limits = rng,
+        na.value = "transparent"
+      )
+    )
+  })
+
+  combined <- gridExtra::arrangeGrob(grobs = panels, nrow = 1, ncol = length(panels))
+  ggplot2::ggsave(
+    filename = out_path,
+    plot = combined,
+    device = "pdf",
+    width = 6.5 * length(panels),
+    height = 5.5,
+    limitsize = FALSE
+  )
+  invisible(out_path)
+}
+
+plot_who_short_term_multi <- function(sh_area,
+                                      who_short_list,
+                                      out_path,
+                                      model_order = c("MQSR", "BSA-FRK")) {
+  ensure_dir(dirname(out_path))
+  avail <- model_order[model_order %in% names(who_short_list)]
+  if (length(avail) == 0L) {
+    stop("No model outputs supplied to plot_who_short_term_multi().")
+  }
+
+  cols_who_st <- c(
+    "<= 45 (AQG)"       = "#2b83ba",
+    "(45, 50] (IT4)"    = "#abdda4",
+    "(50, 75] (IT3)"    = "#ffffbf",
+    "(75, 100] (IT2)"   = "#fdae61",
+    "(100, 150] (IT1)"  = "#d7191c",
+    "> 150 (Oltre IT1)" = "#5e0000"
+  )
+  sh_ids <- as.character(sh_area$id_area)
+
+  panels <- lapply(avail, function(m) {
+    df_m <- who_short_list[[m]]
+    vals <- df_m$who_target[match(sh_ids, as.character(df_m$id_area))]
+    build_northitaly_map(
+      sh_area = sh_area,
+      values_vec = vals,
+      title_str = sprintf("%s: WHO Targets (99th Percentile)", m),
+      fill_scale = ggplot2::scale_fill_manual(
+        values = cols_who_st,
+        name = "Target (ug/m^3)",
+        drop = FALSE,
+        na.value = "transparent"
+      )
+    )
+  })
+
+  combined <- gridExtra::arrangeGrob(grobs = panels, nrow = 1, ncol = length(panels))
+  ggplot2::ggsave(
+    filename = out_path,
+    plot = combined,
+    device = "pdf",
+    width = 6.5 * length(panels),
+    height = 5.5,
+    limitsize = FALSE
+  )
+  invisible(out_path)
+}
+
+plot_showcase_densities_multi <- function(densities_by_model,
+                                         out_path,
+                                         model_order = c("MQSR", "BSA-FRK")) {
+  ensure_dir(dirname(out_path))
+  avail <- model_order[model_order %in% names(densities_by_model)]
+  if (length(avail) == 0L) {
+    stop("No model outputs supplied to plot_showcase_densities_multi().")
+  }
+  if (length(avail) == 1L) {
+    return(plot_showcase_densities(densities_by_model[[avail[1L]]], out_path = out_path))
+  }
+
+  font_axis <- 2.5
+  font_labels <- 3
+  xmin_plot <- 10
+  xmax_plot <- max(unlist(lapply(avail, function(m) {
+    vapply(densities_by_model[[m]], function(x) max(x$support, na.rm = TRUE), numeric(1))
+  })), na.rm = TRUE)
+  ymax_plot <- max(unlist(lapply(avail, function(m) {
+    vapply(densities_by_model[[m]], function(x) max(x$density, na.rm = TRUE), numeric(1))
+  })), na.rm = TRUE)
+
+  grDevices::pdf(file = out_path, height = 10, width = 10 * length(avail))
+  on.exit(grDevices::dev.off(), add = TRUE)
+
+  graphics::par(mfrow = c(1, length(avail)), oma = c(1.8, 1, 0, 1))
+  for (m in avail) {
+    dlist <- densities_by_model[[m]]
+    comuni_names <- names(dlist)
+    col_densities <- vapply(dlist, function(x) x$color, character(1))
+
+    for (i in seq_along(dlist)) {
+      seq_x <- dlist[[i]]$support
+      dens_i <- dlist[[i]]$density
+      if (i == 1L) {
+        graphics::plot(
+          x = seq_x, y = dens_i,
+          type = "l", lwd = 1.25,
+          main = m, cex.main = 2.8,
+          xlab = "", ylab = "",
+          col = col_densities[i], xaxt = "n", yaxt = "n",
+          xlim = c(xmin_plot, xmax_plot), ylim = c(0, ymax_plot)
+        )
+      } else {
+        graphics::points(
+          x = seq_x, y = dens_i,
+          type = "l", lwd = 1.25,
+          col = col_densities[i]
+        )
+      }
+
+      graphics::polygon(
+        x = c(min(seq_x), seq_x, max(seq_x)),
+        y = c(0, dens_i, 0),
+        col = grDevices::adjustcolor(col_densities[i], alpha.f = 0.5),
+        border = NA
+      )
+    }
+
+    xticks <- seq(xmin_plot, floor(xmax_plot), by = 15)
+    yticks <- seq(0, ymax_plot, by = 0.025)
+    graphics::axis(1, at = xticks, labels = FALSE, lwd.ticks = 2)
+    graphics::axis(2, at = yticks, labels = FALSE, lwd.ticks = 2)
+    graphics::mtext(xticks, side = 1, line = 2, at = xticks, cex = font_axis)
+    graphics::mtext(yticks, side = 2, line = 1.5, at = yticks, cex = font_axis)
+    graphics::mtext(expression("PM"[10] ~ "[" ~ mu ~ g/m^3 ~ "]"), cex = font_labels, side = 1, line = 6)
+    graphics::legend(
+      "topright",
+      legend = comuni_names,
+      col = col_densities,
+      pch = 19,
+      cex = 2.25
+    )
+  }
+
+  invisible(out_path)
+}
+
+plot_pairwise_wilcox_bonf_table <- function(error_list,
+                                            method_names,
+                                            title = "",
+                                            font_size_cells = 3.2,
+                                            font_size_labels = 11) {
+  n_m <- length(error_list)
+  if (n_m < 2L || n_m != length(method_names)) {
+    stop("plot_pairwise_wilcox_bonf_table() requires >= 2 matching error vectors and method names.")
+  }
+
+  m_tests <- n_m * (n_m - 1L) / 2L
+  rows_out <- list()
+  plot_rows <- list()
+
+  for (i in seq_len(n_m - 1L)) {
+    for (j in (i + 1L):n_m) {
+      d_ij <- as.numeric(error_list[[i]]) - as.numeric(error_list[[j]])
+      p_raw <- suppressWarnings(stats::wilcox.test(d_ij, mu = 0, alternative = "greater")$p.value)
+      p_bonf <- pmin(p_raw * m_tests, 1)
+
+      signif <- as.character(stats::symnum(
+        p_bonf,
+        corr = FALSE,
+        cutpoints = c(0, 0.001, 0.01, 0.05, 0.1, 1),
+        symbols = c("***", "**", "*", ".", "")
+      ))
+      p_str <- if (p_bonf < 0.001) "<0.001" else sprintf("%.3f", p_bonf)
+      hyp_str <- paste0("H1: ", method_names[j], " better than ", method_names[i])
+      star_sfx <- if (nzchar(signif)) paste0(" ", signif) else ""
+      lbl <- paste0("H1: ", method_names[j], "\nbetter than ", method_names[i], "\np = ", p_str, star_sfx)
+
+      fill_cat <- cut(
+        p_bonf,
+        breaks = c(-Inf, 0.01, 0.05, 0.1, Inf),
+        labels = c("< 0.01", "0.01 - 0.05", "0.05 - 0.10", ">= 0.10"),
+        right = FALSE
+      )
+      txt_col <- if (p_bonf < 0.01) "white" else "black"
+
+      rows_out[[length(rows_out) + 1L]] <- data.frame(
+        Row_Method = method_names[i],
+        Col_Method = method_names[j],
+        Hypothesis = hyp_str,
+        p_raw      = p_raw,
+        p_bonf     = p_bonf,
+        Signif     = signif,
+        stringsAsFactors = FALSE
+      )
+
+      plot_rows[[length(plot_rows) + 1L]] <- data.frame(
+        Row      = factor(method_names[i], levels = rev(method_names)),
+        Col      = factor(method_names[j], levels = method_names),
+        label    = lbl,
+        fill_cat = fill_cat,
+        txt_col  = txt_col,
+        stringsAsFactors = FALSE
+      )
+    }
+  }
+
+  df_out <- do.call(rbind, rows_out)
+  df_plot <- do.call(rbind, plot_rows)
+
+  p <- ggplot2::ggplot(df_plot, ggplot2::aes(x = Col, y = Row, fill = fill_cat)) +
+    ggplot2::geom_tile(color = "white", linewidth = 0.9) +
+    ggplot2::geom_text(
+      ggplot2::aes(label = label, color = txt_col),
+      size = font_size_cells,
+      lineheight = 0.92,
+      fontface = "bold"
+    ) +
+    ggplot2::scale_color_identity() +
+    ggplot2::scale_fill_manual(
+      values = c(
+        "< 0.01"      = "#2b8cbe",
+        "0.01 - 0.05" = "#7bccc4",
+        "0.05 - 0.10" = "#ccebc5",
+        ">= 0.10"     = "#f0f0f0"
+      ),
+      drop = FALSE,
+      name = "p-value (Bonf.)"
+    ) +
+    ggplot2::scale_x_discrete(position = "top", limits = method_names, drop = FALSE) +
+    ggplot2::scale_y_discrete(limits = rev(method_names), drop = FALSE) +
+    ggplot2::labs(
+      title = title,
+      x = "",
+      y = "",
+      caption = sprintf("Upper triangle unilateral Wilcoxon (m = %d tests, Bonf.); *** p<0.001, ** p<0.01, * p<0.05, . p<0.1", m_tests)
+    ) +
+    ggplot2::theme_minimal(base_size = font_size_labels) +
+    ggplot2::theme(
+      panel.grid = ggplot2::element_blank(),
+      plot.title = ggplot2::element_text(hjust = 0.5, face = "bold", size = font_size_labels + 2),
+      axis.text.x = ggplot2::element_text(face = "bold", hjust = 0.5),
+      axis.text.y = ggplot2::element_text(face = "bold"),
+      plot.caption = ggplot2::element_text(hjust = 0, size = font_size_labels - 2, color = "grey30"),
+      legend.position = "right"
+    )
+
+  list(plot = p, table = df_out)
+}

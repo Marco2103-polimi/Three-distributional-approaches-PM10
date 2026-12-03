@@ -1,0 +1,197 @@
+evaluate_cfrk_cv <- function(cfg,
+                             cv_dir = cfg$paths$outputs_cv_s30,
+                             fig_dir = cfg$paths$paper_figures_main) {
+  cat("=== Step 05 [CFRK]: Evaluating 30-fold CV out-of-sample predictions ===\n")
+  ensure_dir(cv_dir)
+  ensure_dir(fig_dir)
+
+  n_fold <- cfg$cv_params$n_fold
+  thr_orig <- cfg$exceedance_threshold
+  thr_scaled <- thr_orig / cfg$y_scale
+
+  d1_meta <- readRDS(file.path(cfg$paths$d1_trimmed, "D1_metadata.rds"))
+  n_obs_rip <- d1_meta$n_obs_rip
+  station_map <- rep(seq_along(n_obs_rip), times = n_obs_rip)
+  load(file.path(cfg$paths$geometries, "sh_area_north_geocoord.RData"))
+  vec_locs_id_comuni <- map_stations_to_municipalities(d1_meta$locs, sh_area_north_geocoord, cfg$lon_scale)
+
+  cv_err_list <- vector("list", n_fold)
+  for (ind in seq_len(n_fold)) {
+    fold_dir <- file.path(cv_dir, paste0("fold", ind))
+    pred_path <- file.path(fold_dir, "cfrk_prob_pred.rds")
+    if (!file.exists(pred_path)) {
+      stop("Missing CFRK CV fold prediction: ", pred_path)
+    }
+
+    df_pred <- readRDS(pred_path)
+    df_est <- data.frame(
+      id_area = as.character(df_pred$id_area),
+      prob_est = as.numeric(df_pred$prob),
+      stringsAsFactors = FALSE
+    )
+
+    idxs_test_global <- read.csv(file.path(fold_dir, "glob_test_idxs.csv"))$x
+    y_test_fold <- read.csv(file.path(fold_dir, "y_test.csv"))$x
+    muni_ids_test_obs <- as.character(vec_locs_id_comuni[station_map[idxs_test_global]])
+
+    df_test_scaled <- data.frame(val = y_test_fold, id_area = muni_ids_test_obs, stringsAsFactors = FALSE)
+    df_emp <- stats::aggregate(
+      val ~ id_area,
+      data = df_test_scaled,
+      FUN = function(x) sum(x > thr_scaled) / length(x)
+    )
+    colnames(df_emp) <- c("id_area", "prob_emp")
+
+    df_compare <- merge(df_est, df_emp, by = "id_area", all = FALSE)
+    df_compare$error <- abs(df_compare$prob_est - df_compare$prob_emp)
+    df_compare$fold <- as.integer(ind)
+    cv_err_list[[ind]] <- df_compare
+  }
+
+  df_cfrk_err <- do.call(rbind, cv_err_list)
+  rownames(df_cfrk_err) <- NULL
+  saveRDS(df_cfrk_err, file = file.path(cv_dir, "cfrk_exc_prob_err_all_folds.rds"))
+
+  split_folds <- split(df_cfrk_err, df_cfrk_err$fold)
+  fold_mae_p <- vapply(split_folds, function(d) mean(d$error), numeric(1))
+  fold_rmse_p <- vapply(split_folds, function(d) compute_rmse(d$prob_est, d$prob_emp), numeric(1))
+  fold_smape_p <- vapply(split_folds, function(d) mean(compute_smape(d$prob_est, d$prob_emp)), numeric(1))
+
+  fold_metrics_df <- data.frame(
+    fold     = seq_len(n_fold),
+    RMSE_p   = unname(fold_rmse_p),
+    RMSE_q95 = NA_real_,
+    W2       = NA_real_,
+    CRPS     = NA_real_,
+    MAE_p    = unname(fold_mae_p),
+    SMAPE_p  = unname(fold_smape_p),
+    stringsAsFactors = FALSE
+  )
+  saveRDS(fold_metrics_df, file = file.path(cv_dir, "fold_metrics_CFRK.rds"))
+
+  summary_df <- data.frame(
+    method = "CFRK",
+    mean_fold_MAE_p    = mean(fold_mae_p),
+    mean_fold_RMSE_p   = mean(fold_rmse_p),
+    mean_fold_SMAPE_p  = mean(fold_smape_p),
+    mean_fold_RMSE_q95 = NA_real_,
+    mean_fold_W2       = NA_real_,
+    mean_fold_CRPS     = NA_real_,
+    stringsAsFactors = FALSE
+  )
+  write.csv(summary_df, file = file.path(cv_dir, "cfrk_cv_summary_metrics.csv"), row.names = FALSE)
+
+  update_cv_boxplots_2x2(cv_dir = cv_dir, fig_dir = fig_dir)
+
+  cat(sprintf(
+    "Step 05 [CFRK] CV evaluation complete: mean_MAE_p=%.6f, mean_RMSE_p=%.6f, mean_SMAPE_p=%.6f.\n",
+    summary_df$mean_fold_MAE_p, summary_df$mean_fold_RMSE_p, summary_df$mean_fold_SMAPE_p
+  ))
+  invisible(summary_df)
+}
+
+update_cv_boxplots_2x2 <- function(cv_dir, fig_dir) {
+  model_files <- c(
+    "Empirical" = file.path(cv_dir, "fold_metrics_Empirical.rds"),
+    "UBK"       = file.path(cv_dir, "fold_metrics_UBK.rds"),
+    "Frechet"   = file.path(cv_dir, "fold_metrics_Frechet.rds"),
+    "CFRK"      = file.path(cv_dir, "fold_metrics_CFRK.rds"),
+    "MQSR"      = file.path(cv_dir, "fold_metrics_MQSR.rds"),
+    "BSA-FRK"   = file.path(cv_dir, "fold_metrics_BSA_FRK.rds")
+  )
+  fold_metrics_list <- list()
+  for (m_name in names(model_files)) {
+    if (file.exists(model_files[[m_name]])) {
+      fold_metrics_list[[m_name]] <- readRDS(model_files[[m_name]])
+    }
+  }
+  if (length(fold_metrics_list) > 0L) {
+    plot_cv_boxplots_2x2(
+      fold_metrics_list = fold_metrics_list,
+      out_path = file.path(fig_dir, "fig_cv_boxplots_2x2.pdf")
+    )
+  }
+  invisible(fold_metrics_list)
+}
+
+generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
+  ensure_dir(cv_dir)
+  ensure_dir(fig_dir_supp)
+  tbl_dir <- file.path(cv_dir, "wilcoxon_tables")
+  ensure_dir(tbl_dir)
+
+  model_files <- c(
+    "Empirical" = file.path(cv_dir, "fold_metrics_Empirical.rds"),
+    "UBK"       = file.path(cv_dir, "fold_metrics_UBK.rds"),
+    "Frechet"   = file.path(cv_dir, "fold_metrics_Frechet.rds"),
+    "CFRK"      = file.path(cv_dir, "fold_metrics_CFRK.rds"),
+    "MQSR"      = file.path(cv_dir, "fold_metrics_MQSR.rds"),
+    "BSA-FRK"   = file.path(cv_dir, "fold_metrics_BSA_FRK.rds")
+  )
+  fold_metrics_list <- list()
+  for (m_name in names(model_files)) {
+    if (file.exists(model_files[[m_name]])) {
+      d <- readRDS(model_files[[m_name]])
+      d <- d[order(d$fold), , drop = FALSE]
+      fold_metrics_list[[m_name]] <- d
+    }
+  }
+  if (length(fold_metrics_list) < 2L) {
+    stop("Fewer than 2 CV model metric files found under: ", cv_dir)
+  }
+
+  metric_specs <- list(
+    list(col = "RMSE_p",   title = "RMSE(p) - Pairwise Wilcoxon (Bonferroni)",       methods = c("Empirical", "UBK", "Frechet", "CFRK", "MQSR", "BSA-FRK"), cell_size = 2.8),
+    list(col = "RMSE_q95", title = "RMSE(q_0.95) - Pairwise Wilcoxon (Bonferroni)",  methods = c("Empirical", "Frechet", "MQSR", "BSA-FRK"),                 cell_size = 3.4),
+    list(col = "W2",       title = "Wasserstein (W2) - Pairwise Wilcoxon (Bonf.)",   methods = c("Empirical", "Frechet", "MQSR", "BSA-FRK"),                 cell_size = 3.4),
+    list(col = "CRPS",     title = "CRPS - Pairwise Wilcoxon (Bonferroni)",          methods = c("Empirical", "Frechet", "MQSR", "BSA-FRK"),                 cell_size = 3.4)
+  )
+
+  plots <- vector("list", length(metric_specs))
+  csv_parts <- vector("list", length(metric_specs))
+
+  for (k in seq_along(metric_specs)) {
+    sp <- metric_specs[[k]]
+    avail <- sp$methods[sp$methods %in% names(fold_metrics_list)]
+    err_list <- lapply(avail, function(m) as.numeric(fold_metrics_list[[m]][[sp$col]]))
+    keep <- vapply(err_list, function(v) !all(is.na(v)), logical(1))
+    avail <- avail[keep]
+    err_list <- err_list[keep]
+
+    res_k <- plot_pairwise_wilcox_bonf_table(
+      error_list = err_list,
+      method_names = avail,
+      title = sp$title,
+      font_size_cells = sp$cell_size,
+      font_size_labels = 11
+    )
+    plots[[k]] <- res_k$plot
+    df_k <- res_k$table
+    df_k$Metric <- sp$col
+    df_k <- df_k[, c("Metric", "Row_Method", "Col_Method", "Hypothesis", "p_raw", "p_bonf", "Signif")]
+    csv_parts[[k]] <- df_k
+
+    w_ind <- if (length(avail) >= 6L) 11 else 8.5
+    h_ind <- if (length(avail) >= 6L) 7.5 else 6.0
+    ggplot2::ggsave(
+      filename = file.path(tbl_dir, paste0("wilcox_bonf_", sp$col, ".pdf")),
+      plot = res_k$plot, device = "pdf", width = w_ind, height = h_ind, bg = "white"
+    )
+  }
+
+  combined <- gridExtra::arrangeGrob(grobs = plots, nrow = 2, ncol = 2)
+  supp_pdf <- file.path(fig_dir_supp, "fig_supp_cv_wilcoxon_bonferroni_2x2.pdf")
+  ggplot2::ggsave(
+    filename = supp_pdf, plot = combined, device = "pdf",
+    width = 18, height = 14, bg = "white"
+  )
+
+  all_tbl <- do.call(rbind, csv_parts)
+  rownames(all_tbl) <- NULL
+  csv_path <- file.path(cv_dir, "cv_wilcoxon_bonferroni_pvalues.csv")
+  write.csv(all_tbl, file = csv_path, row.names = FALSE)
+
+  cat("Step 05 [Wilcoxon Bonf.]: Saved 2x2 table:", supp_pdf, "\n")
+  cat("Step 05 [Wilcoxon Bonf.]: Saved CSV table:", csv_path, "\n")
+  invisible(list(table = all_tbl, plots = plots, supp_pdf = supp_pdf, csv_path = csv_path))
+}

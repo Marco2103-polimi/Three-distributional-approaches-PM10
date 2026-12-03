@@ -1,0 +1,12 @@
+cpp/build/
+data/D1_trimmed/
+outputs/
+log/
+original-project-copy/
+paper.md
+.Rhistory
+.RData
+.Rproj.user/
+Rplots.pdf
+.DS_Store
+Thumbs.db
