@@ -1,10 +1,10 @@
 # Three Distributional Approaches for PM10 Assessment in Northern Italy
 
-Modular, reproducible R + C++ (`fdaPDE`) pipeline for daily PM10 concentration modeling across Northern Italy (2018–2022, 266 monitoring stations, 4,380 municipalities). Implements the full estimation, 30-fold spatial block cross-validation (`s-30-CV`), and moving-block bootstrap (`B = 50`) uncertainty quantification for **MQSR**, **CFRK**, and **BSA-FRK**, while keeping **competitors** (**UBK**, **Fréchet**, **Empirical**) and **sensitivity analyses** (trimming CV bias check with Bonferroni correction, ex-post upper-outlier re-addition compliance) cleanly separated under `R/extra/`.
+Reproducible R and C++  pipeline for daily PM10 concentration modeling across Northern Italy (2018–2022, 266 monitoring stations, 4,380 municipalities). Implements the full estimation, 30-fold spatial block cross-validation, and moving-block bootstrap uncertainty quantification for **MQSR**, **CFRK**, and **BSA-FRK** models.
 
 ## Repository Contents
 
-- `run_pipeline.R` — Main orchestrator for the core 3-model pipeline (data preparation → quantile trimming → full model fits & figures → 30-fold spatial CV → moving-block bootstrap UQ).
+- `run_pipeline.R` — Main orchestrator for the core 3-model pipeline (data preparation → quantile trimming → full model fits & figures → spatial CV → moving-block bootstrap UQ).
 - `run_extra_analyses.R` — Separate orchestrator for non-core analyses (`R/extra/`), controlled by `cfg$extra_steps`.
 - `config.R` — Centralized paths, model hyperparameters, and execution flags (`cpp_mode`, `run_steps`, `extra_steps`).
 - `data/`
@@ -14,7 +14,6 @@ Modular, reproducible R + C++ (`fdaPDE`) pipeline for daily PM10 concentration m
 - `cpp/` — Standalone C++ CLI targets (`mqsr_trimming`, `mqsr_fit`, `mqsr_cv`, `mqsr_boot`) using bundled header-only `cpp/third_party/fdaPDE` and system `Eigen3`.
 - `R/steps/` — Sequential core pipeline steps (`01_prepare_D0.R` through `06_bootstrap_uq.R`).
 - `R/models/` — Core model implementations (`mqsr/`, `cfrk/`, `bsa_frk/`).
-- `R/extra/` — Separate non-core analyses (`competitors/` for UBK/Fréchet/Empirical; `sensitivity/` for `trimming_cv_bias_check.R` and `outlier_readdition_compliance.R`).
 - `R/utils/` — Shared helpers (I/O, covariates, WSL/Linux runner, QP density reconstruction, paper plots, CV metrics, bootstrap splits & MBD UQ).
 
 > **Note:** Generated intermediate files, compiled C++ binaries (`cpp/build/`), trimmed data (`data/D1_trimmed/`), and output figures/estimates (`outputs/`) are excluded via `.gitignore` and regenerated automatically when running the pipeline.
@@ -36,8 +35,4 @@ Modular, reproducible R + C++ (`fdaPDE`) pipeline for daily PM10 concentration m
    ```bash
    Rscript run_pipeline.R
    ```
-3. To run sensitivity checks or competitor benchmarks, enable the desired flags under `extra_steps` in `config.R` and run:
-   ```bash
-   Rscript run_extra_analyses.R
-   ```
-4. Set `cpp_mode = "manual"` in `config.R` if you prefer executing the compiled C++ binaries separately before running the R evaluation steps.
+3. Set `cpp_mode = "manual"` in `config.R` if you prefer executing the compiled C++ binaries separately before running the R evaluation steps.
