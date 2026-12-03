@@ -4,6 +4,8 @@ outputs/
 log/
 original-project-copy/
 paper.md
+R/extra/
+run_extra_analyses.R
 .Rhistory
 .RData
 .Rproj.user/

@@ -5,8 +5,7 @@ Reproducible R and C++  pipeline for daily PM10 concentration modeling across No
 ## Repository Contents
 
 - `run_pipeline.R` — Main orchestrator for the core 3-model pipeline (data preparation → quantile trimming → full model fits & figures → spatial CV → moving-block bootstrap UQ).
-- `run_extra_analyses.R` — Separate orchestrator for non-core analyses (`R/extra/`), controlled by `cfg$extra_steps`.
-- `config.R` — Centralized paths, model hyperparameters, and execution flags (`cpp_mode`, `run_steps`, `extra_steps`).
+- `config.R` — Centralized paths, model hyperparameters, and execution flags (`cpp_mode`, `run_steps`).
 - `data/`
   - `D0_raw/` — Original station geometries (`.gpkg`) and daily measurements (`.csv`).
   - `covariates/` — Station/grid covariates (`density`, `altitude`) and pre-extracted 1600 m CFRK/BSA-FRK BAU grid (`cfrk_grid_baus_1600m.rds`).
@@ -20,9 +19,7 @@ Reproducible R and C++  pipeline for daily PM10 concentration modeling across No
 
 ## Requirements
 
-- **R** (`>= 4.3`) with packages:
-  - Core pipeline & plotting: `fdaPDE`, `sf`, `sp`, `FRK`, `compositions`, `terra`, `exactextractr`, `akima`, `fields`, `robCompositions`, `fda`, `fdaACF`, `quadprog`, `spatialsample`, `ecostats`, `scoringRules`, `roahd`, `fdaPOIFD`, `data.table`, `dplyr`, `ggplot2`, `patchwork`, `viridis`, `colorspace`, `gridExtra`, `scales`, `coin`
-  - Extra competitor analyses (`R/extra/competitors/`): `gstat`, `frechet`
+- **R** (`>= 4.3`) with packages: `fdaPDE`, `sf`, `sp`, `FRK`, `gstat`, `compositions`, `terra`, `exactextractr`, `akima`, `fields`, `robCompositions`, `fda`, `fdaACF`, `quadprog`, `spatialsample`, `ecostats`, `scoringRules`, `roahd`, `fdaPOIFD`, `data.table`, `dplyr`, `ggplot2`, `patchwork`, `viridis`, `colorspace`, `gridExtra`, `scales`, `coin`
 - **C++ toolchain** (`g++`, `cmake`, `libeigen3-dev`, OpenMP) on Linux or Windows + WSL.
 
 ## Running the Pipeline
