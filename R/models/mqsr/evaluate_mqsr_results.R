@@ -1,3 +1,70 @@
+# ---------------------------------------------------------------------------------------------
+# Quantile-crossing diagnostics at municipal level (municipal averages of the h quantile fields)
+#   n_crossing_pairs : number of adjacent pairs (alpha_j, alpha_{j+1}) with q_{j+1} < q_j
+#   max_crossing     : largest inversion max_j (q_j - q_{j+1})_+   [ug/m^3]
+#   total_crossing   : sum_j (q_j - q_{j+1})_+                     [ug/m^3]
+# ---------------------------------------------------------------------------------------------
+compute_municipal_crossing <- function(area_avg, y_scale = 1) {
+  stats <- vapply(area_avg, function(q) {
+    d <- diff(as.numeric(q))
+    inv <- pmax(-d, 0) * y_scale
+    c(
+      n_crossing_pairs = sum(d < 0, na.rm = TRUE),
+      max_crossing = if (all(is.na(inv))) NA_real_ else max(inv, na.rm = TRUE),
+      total_crossing = sum(inv, na.rm = TRUE)
+    )
+  }, numeric(3))
+  data.frame(
+    id_area = names(area_avg),
+    n_crossing_pairs = as.integer(stats["n_crossing_pairs", ]),
+    max_crossing = unname(stats["max_crossing", ]),
+    total_crossing = unname(stats["total_crossing", ]),
+    stringsAsFactors = FALSE
+  )
+}
+
+# Two maps side by side (frequency, intensity); white = no crossing, increasingly red otherwise.
+# limits_freq / limits_int allow common colour scales when comparing two fits.
+plot_mqsr_crossing_maps <- function(sh_area,
+                                    df_crossing,
+                                    out_path,
+                                    n_pairs,
+                                    model_label = "MQSR",
+                                    limits_freq = NULL,
+                                    limits_int = NULL) {
+  sh_area$id_area <- as.character(sh_area$id_area)
+  idx <- match(sh_area$id_area, as.character(df_crossing$id_area))
+  freq <- df_crossing$n_crossing_pairs[idx]
+  inten <- df_crossing$max_crossing[idx]
+  if (is.null(limits_freq)) limits_freq <- c(0, max(1, max(freq, na.rm = TRUE)))
+  if (is.null(limits_int)) limits_int <- c(0, max(1e-6, max(inten, na.rm = TRUE)))
+
+  n_cross_muni <- sum(df_crossing$n_crossing_pairs > 0, na.rm = TRUE)
+  p_freq <- build_northitaly_map(
+    sh_area = sh_area,
+    values_vec = freq,
+    title_str = paste0(model_label, ": crossing frequency (crossing pairs out of ", n_pairs,
+                       "; ", n_cross_muni, "/", nrow(df_crossing), " municipalities)"),
+    fill_scale = ggplot2::scale_fill_gradient(
+      low = "white", high = "#B2182B", limits = limits_freq,
+      name = "pairs", na.value = "transparent"
+    )
+  )
+  p_int <- build_northitaly_map(
+    sh_area = sh_area,
+    values_vec = inten,
+    title_str = paste0(model_label, ": crossing intensity (largest inversion, mug/m^3)"),
+    fill_scale = ggplot2::scale_fill_gradient(
+      low = "white", high = "#B2182B", limits = limits_int,
+      name = "mug/m^3", na.value = "transparent"
+    )
+  )
+  ensure_dir(dirname(out_path))
+  combined <- gridExtra::arrangeGrob(p_freq, p_int, nrow = 1)
+  ggplot2::ggsave(filename = out_path, plot = combined, device = "pdf", width = 20, height = 7, bg = "white")
+  invisible(list(p_freq = p_freq, p_int = p_int))
+}
+
 reconstruct_local_trimmed_densities <- function(target_specs,
                                                 area_avg,
                                                 eval_points_scaled,
@@ -271,6 +338,21 @@ evaluate_mqsr_results <- function(cfg,
     out_path = file.path(fig_dir_supp, "fig_supp_who_classification.pdf")
   )
 
+  # 11. Quantile-crossing diagnostics at municipal level (table + frequency/intensity maps)
+  df_crossing <- compute_municipal_crossing(area_avg, y_scale = cfg$y_scale)
+  saveRDS(df_crossing, file = file.path(out_dir, "mqsr_crossing_municipal.rds"))
+  write.csv(df_crossing, file = file.path(out_dir, "mqsr_crossing_municipal.csv"), row.names = FALSE)
+  plot_mqsr_crossing_maps(
+    sh_area = sh_area_north_geocoord,
+    df_crossing = df_crossing,
+    out_path = file.path(fig_dir_supp, "fig_supp_mqsr_crossing_maps.pdf"),
+    n_pairs = h - 1L
+  )
+  cat(sprintf(
+    "Step 04 [MQSR] crossing: %d/%d municipalities with at least one crossing pair (max inversion %.3f ug/m^3).\n",
+    sum(df_crossing$n_crossing_pairs > 0), nrow(df_crossing), max(df_crossing$max_crossing, na.rm = TRUE)
+  ))
+
   cat("Step 04 complete: saved MQSR results evaluation outputs, main figures, and supplementary figures.\n")
   invisible(list(
     area_avg = area_avg,
@@ -281,6 +363,7 @@ evaluate_mqsr_results <- function(cfg,
     df_who_short = df_who_short,
     df_q95 = df_q95,
     pdfs_comuni = pdfs_comuni_out,
-    pdfs_showcase = pdfs_showcase
+    pdfs_showcase = pdfs_showcase,
+    df_crossing = df_crossing
   ))
 }

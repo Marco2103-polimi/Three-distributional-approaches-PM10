@@ -19,24 +19,9 @@ run_mqsr_fit <- function(cfg) {
     expected_outputs = expected_cpp
   )
 
-  d1_meta <- readRDS(file.path(cfg$paths$d1_trimmed, "D1_metadata.rds"))
-  n <- nrow(d1_meta$locs)
-  n_star <- sum(d1_meta$n_obs_rip)
-  h <- length(cfg$mqsr_alphas)
-  X <- d1_meta$X
-  q <- ncol(X)
-
-  fn_rip <- read.csv(file.path(cfg$paths$outputs_mqsr, "fn_all.csv"), header = FALSE)$V1
-  beta_mult <- read.csv(file.path(cfg$paths$outputs_mqsr, "beta_all.csv"), header = FALSE)$V1
-
-  mu_mult <- numeric(h * n)
-  for (j in seq_len(h)) {
-    fn_alpha_rip <- fn_rip[((j - 1L) * n_star + 1L):(j * n_star)]
-    fn_alpha <- extract_station_first_values(fn_alpha_rip, d1_meta$n_obs_rip)
-    beta_alpha <- beta_mult[((j - 1L) * q + 1L):(j * q)]
-    mu_mult[((j - 1L) * n + 1L):(j * n)] <- fn_alpha + as.vector(X %*% beta_alpha)
-  }
-
+  # NOTE: the previous version re-read fn_all.csv (~340 MB) here to build station-level
+  # quantiles that were never used or saved; that dead code has been removed. fn_all.csv is
+  # still written by the C++ target for backward compatibility.
   cat("Step 03 [MQSR] fit complete.\n")
   invisible(TRUE)
 }

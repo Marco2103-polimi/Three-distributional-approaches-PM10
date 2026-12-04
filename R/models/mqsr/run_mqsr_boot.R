@@ -1,4 +1,7 @@
-run_mqsr_boot <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb, resume = TRUE) {
+run_mqsr_boot <- function(cfg,
+                          boot_dir = cfg$paths$outputs_boot_mb,
+                          resume = TRUE,
+                          n_workers = min(13L, as.integer(cfg$cv_workers))) {
   cat(sprintf("=== Step 06 [MQSR]: Parallel %d-replicate Moving-Block Bootstrap fit ===\n", cfg$boot_params$B))
   boot_idxs_csv <- file.path(boot_dir, "boot_idxs_glob.csv")
   if (!file.exists(boot_idxs_csv)) {
@@ -25,7 +28,7 @@ run_mqsr_boot <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb, resume = TR
     cfg = cfg,
     binary_name = "mqsr_boot",
     jobs_list = jobs_list,
-    n_workers = cfg$cv_workers,
+    n_workers = as.integer(n_workers),
     log_prefix = "mqsr_boot",
     skip_existing = isTRUE(resume)
   )

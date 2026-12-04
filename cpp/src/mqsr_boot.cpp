@@ -1,7 +1,5 @@
 #include "io_utils.hpp"
-#include "mqsrpde_light.hpp"
-
-#include <fdaPDE/models/sampling_design.h>
+#include "mqsr_station.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -13,10 +11,9 @@ using fdapde::core::PDE;
 using fdapde::core::Triangulation;
 using fdapde::core::fem_order;
 using fdapde::core::laplacian;
-using fdapde::models::MQSRPDE;
-using fdapde::models::Sampling;
-using fdapde::models::SpaceOnly;
 
+// MQSR-PDE fit on one moving-block bootstrap replicate. Same inputs/outputs as the legacy driver.
+// Resampled (possibly duplicated) rows are grouped by location: each copy counts as one observation.
 int main(int argc, char** argv) {
     std::cout << std::unitbuf;
     auto args = pm10_io::parse_cli_args(
@@ -39,19 +36,12 @@ int main(int argc, char** argv) {
         0.61, 0.63, 0.65, 0.67, 0.69, 0.71, 0.73, 0.75, 0.77, 0.79,
         0.81, 0.83, 0.85, 0.87, 0.89, 0.91, 0.93, 0.95, 0.97, 0.99
     };
-
     const double lambda_val = std::pow(10.0, -6.5);
-    DMatrix<double> lambdas(alphas.size(), 1);
-    for (std::size_t idx = 0; idx < alphas.size(); ++idx) {
-        lambdas(idx, 0) = lambda_val;
-    }
+    const pm10::DVec lambdas = pm10::DVec::Constant(alphas.size(), lambda_val);
+    const pm10::MQSROptions opt = pm10::options_from_args(args);
 
-    const unsigned int max_it_convergence_loop = 20;
-    const unsigned int num_fpirls_iter_multiple = 200;
-    const double penalty_init = 1.0;
-    const double tol_crossing_rel = 1e-2;
-
-    Triangulation<2, 2> mesh = pm10_io::load_mesh_2d(mesh_dir);
+    const bool clean_mesh = !(args.count("--clean-mesh") && args.at("--clean-mesh") == "0");
+    Triangulation<2, 2> mesh = clean_mesh ? pm10::load_mesh_2d_clean(mesh_dir) : pm10_io::load_mesh_2d(mesh_dir);
     DMatrix<double> y_full = pm10_io::read_csv<double>(y_path);
     DMatrix<double> locs_full = pm10_io::read_csv<double>(locs_path);
     DMatrix<double> X_full = pm10_io::read_csv<double>(x_path);
@@ -75,24 +65,13 @@ int main(int argc, char** argv) {
 
     std::cout << "Bootstrap replicate " << rep_idx << ": " << n_star_boot << " observations" << std::endl;
 
-    BlockFrame<double, int> df;
-    df.insert(OBSERVATIONS_BLK, y_boot);
-    df.insert(DESIGN_MATRIX_BLK, X_boot);
-
     DMatrix<double> u = DMatrix<double>::Zero(mesh.n_cells() * 3, 1);
     auto L = -laplacian<FEM>();
     PDE<decltype(mesh), decltype(L), DMatrix<double>, FEM, fem_order<1>> problem(mesh, L, u);
 
     auto start_time = std::chrono::high_resolution_clock::now();
 
-    MQSRPDE<SpaceOnly> model(problem, Sampling::pointwise, alphas);
-    model.set_spatial_locations(locs_boot);
-    model.set_max_iter(max_it_convergence_loop);
-    model.set_crossing_penalty_init(penalty_init);
-    model.set_maxiter_fpirls_single(num_fpirls_iter_multiple);
-    model.set_tol_crossing(tol_crossing_rel);
-    model.setLambdas_D(lambdas);
-    model.set_data(df);
+    pm10::MQSRStation model(problem, y_boot, locs_boot, X_boot, alphas, lambdas, opt);
     model.init();
     model.solve();
 
@@ -102,6 +81,7 @@ int main(int argc, char** argv) {
 
     const std::string rep_str = std::to_string(rep_idx);
     pm10_io::write_csv(out_dir + "/f_all_" + rep_str + ".csv", model.f());
+    model.write_summary(out_dir + "/mqsr_summary_" + rep_str + ".csv");
     pm10_io::write_csv(out_dir + "/beta_all_" + rep_str + ".csv", model.beta());
 
     return 0;
