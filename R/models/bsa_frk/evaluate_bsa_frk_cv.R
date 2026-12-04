@@ -8,14 +8,9 @@ evaluate_bsa_frk_cv <- function(cfg,
   n_fold <- cfg$cv_params$n_fold
   alphas <- cfg$mqsr_alphas
   thr_orig <- cfg$exceedance_threshold
-  thr_scaled <- thr_orig / cfg$y_scale
   idx95 <- which(abs(alphas - cfg$target_quantile) < 1e-9)
 
-  d1_meta <- readRDS(file.path(cfg$paths$d1_trimmed, "D1_metadata.rds"))
-  n_obs_rip <- d1_meta$n_obs_rip
-  station_map <- rep(seq_along(n_obs_rip), times = n_obs_rip)
   load(file.path(cfg$paths$geometries, "sh_area_north_geocoord.RData"))
-  vec_locs_id_comuni <- map_stations_to_municipalities(d1_meta$locs, sh_area_north_geocoord, cfg$lon_scale)
 
   cv_err_prob_list <- vector("list", n_fold)
   quantiles_list <- vector("list", n_fold)
@@ -29,6 +24,7 @@ evaluate_bsa_frk_cv <- function(cfg,
       stop("Missing BSA-FRK CV fold prediction: ", pred_path)
     }
 
+    fold_data <- readRDS(file.path(fold_dir, "fold_data.rds"))
     fold_pred <- readRDS(pred_path)
     df_est <- data.frame(
       id_area = as.character(fold_pred$prob_df$id_area),
@@ -36,24 +32,15 @@ evaluate_bsa_frk_cv <- function(cfg,
       stringsAsFactors = FALSE
     )
 
-    idxs_test_global <- read.csv(file.path(fold_dir, "glob_test_idxs.csv"))$x
-    y_test_fold <- read.csv(file.path(fold_dir, "y_test.csv"))$x
-    muni_ids_test_obs <- as.character(vec_locs_id_comuni[station_map[idxs_test_global]])
-
-    df_test_scaled <- data.frame(val = y_test_fold, id_area = muni_ids_test_obs, stringsAsFactors = FALSE)
-    df_emp <- stats::aggregate(
-      val ~ id_area,
-      data = df_test_scaled,
-      FUN = function(x) sum(x > thr_scaled) / length(x)
-    )
-    colnames(df_emp) <- c("id_area", "prob_emp")
+    df_emp <- compute_cv_emp_probs(fold_data, thr_orig)
 
     df_compare <- merge(df_est, df_emp, by = "id_area", all = FALSE)
     df_compare$error <- abs(df_compare$prob_est - df_compare$prob_emp)
     df_compare$fold <- as.integer(ind)
     cv_err_prob_list[[ind]] <- df_compare
 
-    y_test_orig <- y_test_fold * cfg$y_scale
+    df_test <- fold_data$df_obs_test_trim
+    muni_ids_test_obs <- fold_data$muni_of_station[match(as.character(df_test$air_quality_station_nat_code), fold_data$station_codes)]
     df_q_fold <- fold_pred$quantiles_df
     id_comuni_test <- unique(as.character(df_q_fold$id_area))
 
@@ -68,7 +55,7 @@ evaluate_bsa_frk_cv <- function(cfg,
       df_q_i <- df_q_i[order(df_q_i$alpha_level), , drop = FALSE]
       quantile_seq_est <- as.numeric(df_q_i$q_est)
 
-      emp_data <- y_test_orig[muni_ids_test_obs == id_i]
+      emp_data <- df_test$values_numeric[muni_ids_test_obs == id_i]
       quantile_seq_test <- stats::quantile(emp_data, probs = alphas, names = FALSE)
 
       wass_errors[i] <- compute_w2_distance(quantile_seq_est, quantile_seq_test, alphas)
@@ -117,10 +104,7 @@ evaluate_bsa_frk_cv <- function(cfg,
   df_all_crps <- compute_muni_crps_from_quantiles(
     df_quantiles = df_all_quantiles,
     cv_dir = cv_dir,
-    n_fold = n_fold,
-    n_obs_rip = n_obs_rip,
-    vec_locs_id_comuni = vec_locs_id_comuni,
-    y_scale = cfg$y_scale
+    n_fold = n_fold
   )
   saveRDS(df_all_crps, file = file.path(cv_dir, "crps_errors_BSA_FRK_all_folds.rds"))
 
@@ -156,6 +140,7 @@ evaluate_bsa_frk_cv <- function(cfg,
   write.csv(summary_df, file = file.path(cv_dir, "bsa_frk_cv_summary_metrics.csv"), row.names = FALSE)
 
   update_cv_boxplots_2x2(cv_dir = cv_dir, fig_dir = fig_dir)
+  evaluate_bsa_frk_cv_p45(cfg, cv_dir = cv_dir, fig_dir_supp = cfg$paths$paper_figures_supp)
 
   # Out-of-sample CV densities figure for showcase municipalities (Milano, Sondrio): MQSR + BSA-FRK
   target_names <- cfg$cv_showcase_municipalities
@@ -165,12 +150,12 @@ evaluate_bsa_frk_cv <- function(cfg,
   plot_data_list <- list()
   for (ind in seq_len(n_fold)) {
     fold_dir <- file.path(cv_dir, paste0("fold", ind))
-    idxs_test_global <- read.csv(file.path(fold_dir, "glob_test_idxs.csv"))$x
-    muni_ids_test_obs <- as.character(vec_locs_id_comuni[station_map[idxs_test_global]])
-    ids_in_fold <- intersect(target_ids, unique(muni_ids_test_obs))
+    fold_data <- readRDS(file.path(fold_dir, "fold_data.rds"))
+    ids_in_fold <- intersect(target_ids, fold_data$test_ids_chr)
 
     if (length(ids_in_fold) > 0L) {
-      y_test_orig <- read.csv(file.path(fold_dir, "y_test.csv"))$x * cfg$y_scale
+      df_test <- fold_data$df_obs_test_trim
+      muni_ids_test_obs <- fold_data$muni_of_station[match(as.character(df_test$air_quality_station_nat_code), fold_data$station_codes)]
       for (id_i in ids_in_fold) {
         name_com <- as.character(target_rows$COMUNE[match(id_i, target_ids)])
         mqsr_pdf_path <- file.path(fold_dir, paste0("pdf_com_", id_i, ".rds"))
@@ -178,7 +163,7 @@ evaluate_bsa_frk_cv <- function(cfg,
         if (!file.exists(mqsr_pdf_path) || !file.exists(bsa_pdf_path)) {
           stop("Missing showcase CV density file(s) for ", name_com, " (id=", id_i, ") in fold ", ind)
         }
-        emp_data <- y_test_orig[muni_ids_test_obs == id_i]
+        emp_data <- df_test$values_numeric[muni_ids_test_obs == id_i]
         plot_data_list[[name_com]] <- list(
           name = name_com,
           emp_data = emp_data,
@@ -201,4 +186,66 @@ evaluate_bsa_frk_cv <- function(cfg,
     summary_df$mean_fold_RMSE_p, summary_df$mean_fold_RMSE_q95
   ))
   invisible(summary_df)
+}
+
+evaluate_bsa_frk_cv_p45 <- function(cfg,
+                                    cv_dir = cfg$paths$outputs_cv_s30,
+                                    fig_dir_supp = cfg$paths$paper_figures_supp) {
+  cat("=== Step 05 [BSA-FRK thr=45]: Evaluating 30-fold CV exceedance probability (p_2) ===\n")
+  ensure_dir(cv_dir)
+  ensure_dir(fig_dir_supp)
+
+  n_fold <- cfg$cv_params$n_fold
+  thr_45 <- cfg$supp_exceedance_threshold
+
+  cv_err_list <- vector("list", n_fold)
+  for (ind in seq_len(n_fold)) {
+    fold_dir <- file.path(cv_dir, paste0("fold", ind))
+    fold_data <- readRDS(file.path(fold_dir, "fold_data.rds"))
+    fold_pred <- readRDS(file.path(fold_dir, "bsa_frk_cv_fold_pred.rds"))
+    ids_chr <- as.character(fold_pred$prob_df$id_area)
+
+    if ("prob45" %in% names(fold_pred$prob_df)) {
+      probs_45 <- as.numeric(fold_pred$prob_df$prob45)
+    } else {
+      probs_45 <- vapply(ids_chr, function(id_i) {
+        pdf_df <- readRDS(file.path(fold_dir, paste0("bsa_frk_pdf_com_", id_i, ".rds")))
+        x <- as.numeric(pdf_df$x)
+        y <- pmax(as.numeric(pdf_df$pdf), 0)
+        cdf <- c(0, cumsum(0.5 * (utils::head(y, -1L) + utils::tail(y, -1L)) * diff(x)))
+        cdf <- cdf / cdf[length(cdf)]
+        prob_exceedance_from_density(threshold = thr_45, support = x, cdf = cdf)
+      }, numeric(1))
+    }
+
+    df_est <- data.frame(id_area = ids_chr, prob_est = unname(probs_45), stringsAsFactors = FALSE)
+    df_emp <- compute_cv_emp_probs(fold_data, thr_45)
+    df_compare <- merge(df_est, df_emp, by = "id_area", all = FALSE)
+    df_compare$error <- abs(df_compare$prob_est - df_compare$prob_emp)
+    df_compare$fold <- as.integer(ind)
+    cv_err_list[[ind]] <- df_compare
+  }
+
+  df_err45 <- do.call(rbind, cv_err_list)
+  rownames(df_err45) <- NULL
+  saveRDS(df_err45, file = file.path(cv_dir, "bsa_frk_exc_prob45_err_all_folds.rds"))
+
+  split_f <- split(df_err45, df_err45$fold)
+  fold_metrics_df <- data.frame(
+    fold      = seq_len(n_fold),
+    RMSE_p45  = unname(vapply(split_f, function(d) compute_rmse(d$prob_est, d$prob_emp), numeric(1))),
+    MAE_p45   = unname(vapply(split_f, function(d) mean(d$error), numeric(1))),
+    SMAPE_p45 = unname(vapply(split_f, function(d) mean(compute_smape(d$prob_est, d$prob_emp)), numeric(1))),
+    stringsAsFactors = FALSE
+  )
+  saveRDS(fold_metrics_df, file = file.path(cv_dir, "fold_metrics_BSA_FRK_p45.rds"))
+  if (exists("update_cv_p45_boxplot", mode = "function")) {
+    update_cv_p45_boxplot(cv_dir = cv_dir, fig_dir_supp = fig_dir_supp)
+  }
+
+  cat(sprintf(
+    "Step 05 [BSA-FRK thr=45] CV evaluation complete: mean_RMSE_p45=%.6f (SD=%.6f).\n",
+    mean(fold_metrics_df$RMSE_p45), stats::sd(fold_metrics_df$RMSE_p45)
+  ))
+  invisible(fold_metrics_df)
 }

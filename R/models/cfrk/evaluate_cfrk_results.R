@@ -30,21 +30,14 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
   load(file.path(cfg$paths$geometries, "sh_area_north_geocoord.RData"))
   sh_area_north_geocoord$id_area <- as.character(sh_area_north_geocoord$id_area)
 
-  exc_prob_list    <- Filter(Negate(is.null), lapply(results_by_model, function(r) r$df_exc_prob))
+  d1_meta_path <- file.path(cfg$paths$d1_trimmed, "D1_metadata.rds")
+  stations_sf <- if (file.exists(d1_meta_path)) readRDS(d1_meta_path)$df_centraline else NULL
+
   exc_days_list    <- Filter(Negate(is.null), lapply(results_by_model, function(r) r$df_exc_days))
   exc_days_45_list <- Filter(Negate(is.null), lapply(results_by_model, function(r) r$df_exc_days_45))
   q95_list         <- Filter(Negate(is.null), lapply(results_by_model, function(r) r$df_q95))
   who_short_list   <- Filter(Negate(is.null), lapply(results_by_model, function(r) r$df_who_short))
   dens_list        <- Filter(Negate(is.null), lapply(results_by_model, function(r) r$pdfs_showcase))
-
-  if (length(exc_prob_list) > 0L) {
-    plot_exceedance_prob_multi(
-      sh_area = sh_area_north_geocoord,
-      exc_prob_list = exc_prob_list,
-      out_path = file.path(cfg$paths$paper_figures_main, "fig_exc_prob_grid.pdf"),
-      threshold = cfg$exceedance_threshold
-    )
-  }
 
   if (length(exc_days_list) > 0L) {
     plot_exceedance_days_multi(
@@ -52,7 +45,8 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
       exc_days_list = exc_days_list,
       out_path = file.path(cfg$paths$paper_figures_main, "fig_compliance_50ug_35days.pdf"),
       threshold = cfg$exceedance_threshold,
-      days_limit = cfg$exceedance_days_limit
+      days_limit = cfg$exceedance_days_limit,
+      stations_sf = stations_sf
     )
 
     if (length(exc_days_list) >= 2L) {
@@ -76,14 +70,15 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
     plot_q95_multi(
       sh_area = sh_area_north_geocoord,
       q95_list = q95_list,
-      out_path = file.path(cfg$paths$paper_figures_main, "fig_q95_comparison.pdf")
+      out_path = file.path(cfg$paths$paper_figures_main, "fig_q95_comparison.pdf"),
+      stations_sf = stations_sf
     )
   }
 
   if (length(dens_list) > 0L) {
     plot_showcase_densities_multi(
       densities_by_model = dens_list,
-      out_path = file.path(cfg$paths$paper_figures_main, "fig_densities_imperia_ravenna_montichiari.pdf")
+      out_path = file.path(cfg$paths$paper_figures_main, "fig_densities_imperia_parma_montichiari.pdf")
     )
   }
 
@@ -93,7 +88,8 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
       exc_days_list = exc_days_45_list,
       out_path = file.path(cfg$paths$paper_figures_supp, "fig_supp_compliance_45ug_18days.pdf"),
       threshold = cfg$supp_exceedance_threshold,
-      days_limit = cfg$supp_exceedance_days_limit
+      days_limit = cfg$supp_exceedance_days_limit,
+      stations_sf = stations_sf
     )
   }
 

@@ -1,39 +1,7 @@
 #ifndef PM10_MQSR_STATION_HPP
 #define PM10_MQSR_STATION_HPP
 
-// -----------------------------------------------------------------------------------------------
-// MQSR-PDE (De Sanctis et al.) solved exactly in "station space".
-//
-// Why this is exact
-// -----------------
-// In the PM10 design every daily observation i is taken at one of S monitoring stations
-// (S = 266, n ~ 4e5) and the covariates are constant per station. Hence, for every quantile
-// level j, the fitted value at observation i only depends on its station s(i):
-//     q_j(s) = (Psi f_j)(s) + x_s' beta_j.
-// All the quantities entering one MM / FPIRLS step (Psi' W Psi, Psi' W z, X' W X, the crossing
-// matrix D' Delta D, the vector v of the crossing majoriser, ...) are therefore sums over the
-// observations of each station, i.e. they live on S points and not on n points.
-//
-// Moreover, for given station values u = Psi f the PDE penalty is minimised by a unique FE field,
-//     min_f { f' P f : Psi f = u } = u' E u,   f = G u,   P = R1' R0^{-1} R1,
-// where E (S x S) and G (N x S) are obtained ONCE from a single sparse saddle-point factorisation
-//     [ R0   R1   0   ] [g]   [0]
-//     [ R1'  0    Psi'] [f] = [0]
-//     [ 0    Psi  0   ] [mu]  [u]      ->  f = G u,  mu = E u.
-// Every linear system of the algorithm (the 2N saddle systems of QSRPDE/FPIRLS and the 2hN
-// coupled MQSR system) is then equivalent to a dense (S+q) system (single quantile) or to a
-// block-tridiagonal system with h blocks of size S+q (coupled quantiles). Same functional, same
-// majorisers, same discretisation (same nodes, Psi, R0, R1; only the zero-area triangles of the
-// mesh are dropped, see load_mesh_2d_clean): only the linear algebra changes.
-//
-// Differences w.r.t. the legacy MQSRPDE class (mqsrpde_light.hpp), all in the MM loop:
-//   * crossing penalty on the per-observation scale of the data loss (gamma/n), see above;
-//   * crossing weights 1/(2 delta) perturbed for delta < tol_delta (same rule as tol_weights);
-//   * outer test: sum_{i,j} C_ij (sum over ALL observations and pairs, as in the legacy code)
-//     <= tol_crossing_rel * range(y), i.e. without the legacy factors n and h;
-//   * inner stop: relative change of the true objective J (legacy J doubled the PDE term).
-// The non-crossing penalty acts at the observation locations only, as in the paper.
-// -----------------------------------------------------------------------------------------------
+// Efficient MQSR-PDE implementation exploiting constant covariates within each spatial station.
 
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
@@ -61,27 +29,25 @@ using DVec = Eigen::VectorXd;
 using SpMat = Eigen::SparseMatrix<double>;
 
 struct MQSROptions {
-    // ---- single-quantile initialisation: mirrors fdapde::models::QSRPDE / FPIRLS ----
+    // FPIRLS initialisation
     int fpirls_max_iter = 200;
     double fpirls_tol = 1e-6;
     double tol_weights = 1e-6;
-    // ---- coupled MM loop (non-crossing penalty) ----
+    // Coupled MM loop
     bool run_mm = true;
-    double eps = 1e-6;              // non-crossing margin (units of y)
-    double gamma0 = 1.0;            // initial crossing penalty
-    double gamma_mult = 1.5;        // continuation factor C
-    bool crossing_per_obs = true;   // gamma * (1/n) * sum_ij C_ij  (false: legacy gamma * sum_ij C_ij)
+    double eps = 1e-6;
+    double gamma0 = 1.0;
+    double gamma_mult = 1.5;
+    bool crossing_per_obs = true;
     int max_iter_inner = 50;
     int max_iter_outer = 20;
-    double tol_inner_rel = 1e-7;    // inner stop: |J_k - J_{k-1}| <= tol_inner_rel * |J_k|
-    double tol_crossing_rel = 1e-2; // outer test: sum_{i,j} C_ij <= tol_crossing_rel * range(y)
-    double tol_delta = 1e-6;        // perturbation of crossing weights (same rule as tol_weights)
+    double tol_inner_rel = 1e-7;
+    double tol_crossing_rel = 1e-2;
+    double tol_delta = 1e-6;
     int verbose = 1;
 };
 
-// optional command-line overrides shared by mqsr_fit / mqsr_cv / mqsr_boot (all have defaults)
-//   --gamma0 --gamma-mult --crossing-per-obs (0/1) --eps --max-inner --max-outer --tol-inner
-//   --tol-crossing-rel --tol-delta --fpirls-max-iter --run-mm (0/1) --verbose --clean-mesh (0/1)
+// CLI option overrides shared by mqsr_fit / mqsr_cv / mqsr_boot
 template <typename ArgMap> MQSROptions options_from_args(const ArgMap& args) {
     auto get = [&](const std::string& k, double d) {
         auto it = args.find(k);
@@ -103,16 +69,7 @@ template <typename ArgMap> MQSROptions options_from_args(const ArgMap& args) {
     return o;
 }
 
-// ------------------------------------------------------------------------------------------------
-// mesh loading with removal of degenerate (zero-area) triangles
-//
-// mesh_canotto_inla contains 11 flat triangles (collinear vertices on the straight outer edges of
-// the buffer polygon). Their stiffness entries are ~1/area (up to 1e28), which makes every FE system
-// (R1, and P = R1' R0^{-1} R1) numerically singular. Removing them leaves a conforming mesh with the
-// same nodes (the flat triangles only connect nodes lying on the same boundary segment), hence the
-// same FE coefficient vector layout; the R-side evaluation (eval.FEM on mesh.RData) is unaffected,
-// since no point can fall in a zero-area triangle.
-// ------------------------------------------------------------------------------------------------
+// Load 2D mesh excluding degenerate zero-area triangles
 inline fdapde::core::Triangulation<2, 2> load_mesh_2d_clean(const std::string& mesh_dir, double rel_area_tol = 1e-8,
                                                             int verbose = 1) {
     fdapde::core::CSVReader<double> double_reader{};
@@ -161,9 +118,7 @@ inline fdapde::core::Triangulation<2, 2> load_mesh_2d_clean(const std::string& m
     return fdapde::core::Triangulation<2, 2>(points, el, bnd);
 }
 
-// ------------------------------------------------------------------------------------------------
-// grouping of observations by (unique) spatial location
-// ------------------------------------------------------------------------------------------------
+// Group observations by unique spatial station
 struct StationData {
     int n = 0, S = 0, q = 0;
     std::vector<int> st;   // station index of each observation (original order)
@@ -203,7 +158,7 @@ inline StationData group_by_location(const DMat& y, const DMat& locs, const DMat
         sd.locs.row(s) = locs.row(first_obs[s]);
         if (sd.q > 0) sd.X.row(s) = X.row(first_obs[s]);
     }
-    // covariates must be constant within a location for the reduction to be exact
+    // Station-space reduction assumes covariates are constant per station
     for (int i = 0; i < sd.n && sd.q > 0; ++i) {
         if ((X.row(i) - sd.X.row(sd.st[i])).cwiseAbs().maxCoeff() > 1e-12 * (1.0 + sd.X.row(sd.st[i]).cwiseAbs().maxCoeff()))
             throw std::runtime_error("Covariates are not constant within a spatial location: station-space reduction not exact");
@@ -221,14 +176,12 @@ inline StationData group_by_location(const DMat& y, const DMat& locs, const DMat
     return sd;
 }
 
-// ------------------------------------------------------------------------------------------------
-// spatial operators: energy matrix E (S x S) and prolongation G (N x S)
-// ------------------------------------------------------------------------------------------------
+// Station-space spatial operators E (S x S) and G (N x S)
 struct SpatialOperators {
     int N = 0, S = 0;
-    DMat G;      // f = G u : minimum-energy FE field taking values u at the stations
-    DMat E;      // u' E u = min { f' P f : Psi f = u }
-    SpMat Psi;   // S x N
+    DMat G;
+    DMat E;
+    SpMat Psi;
 };
 
 template <typename PDEType>
@@ -285,9 +238,7 @@ SpatialOperators build_spatial_operators(PDEType& pde, const DMat& locs_u, int v
     return op;
 }
 
-// ------------------------------------------------------------------------------------------------
-// MQSR solver (non-crossing penalty at the observation locations, as in the paper)
-// ------------------------------------------------------------------------------------------------
+// Station-space MQSR solver
 struct MQSRSummary {   // one row of mqsr_summary.csv
     int n = 0, S = 0, h = 0;
     double y_range = 0.0, tol_crossing = 0.0;
@@ -323,7 +274,7 @@ class MQSRStation {
         sum_.tol_crossing = opt_.tol_crossing_rel * sd_.y_range;
     }
 
-    // ---------------- single-quantile fits (FPIRLS, identical to fdaPDE QSRPDE) ----------------
+    // Single-quantile FPIRLS initialisation
     void init() {
         auto t0 = std::chrono::high_resolution_clock::now();
         fpirls_iters_.assign(h_, 0);
@@ -347,7 +298,7 @@ class MQSRStation {
         }
     }
 
-    // ---------------- coupled MM with non-crossing penalty ----------------
+    // Coupled MM loop
     void solve() {
         auto t0 = std::chrono::high_resolution_clock::now();
         double gamma = opt_.gamma0;
@@ -395,7 +346,7 @@ class MQSRStation {
                       << sum_.time_mm << " s" << std::endl;
     }
 
-    // ---------------- outputs (same layout as the legacy MQSRPDE class) ----------------
+    // Model outputs
     DMat f() const {   // h*N x 1
         DMat out(h_ * op_.N, 1);
         for (int j = 0; j < h_; ++j) out.block(j * op_.N, 0, op_.N, 1) = op_.G * v_[j];
@@ -437,8 +388,8 @@ class MQSRStation {
             << "\n";
     }
 
-    // diagnostics -------------------------------------------------------------------------------
-    double data_loss() const {   // 1/n sum_{i,j} rho
+    // Loss and crossing diagnostics
+    double data_loss() const {
         double L = 0.0;
         for (int j = 0; j < h_; ++j) {
             const double a = alphas_[j];
@@ -451,12 +402,12 @@ class MQSRStation {
         }
         return L / n_;
     }
-    double roughness() const {   // sum_j lambda_j/2 f_j' P f_j
+    double roughness() const {
         double R = 0.0;
         for (int j = 0; j < h_; ++j) R += 0.5 * lambdas_(j) * v_[j].dot(op_.E * v_[j]);
         return R;
     }
-    double crossing_sum() const {   // sum_{i,j} max(0, eps - (q_{j+1}(p_i) - q_j(p_i))), over all observations
+    double crossing_sum() const {
         double C = 0.0;
         for (int j = 0; j + 1 < h_; ++j) {
             DVec d = qs(j + 1) - qs(j);
@@ -464,12 +415,12 @@ class MQSRStation {
         }
         return C;
     }
-    double max_crossing() const {   // max_{s,j} (q_j(s) - q_{j+1}(s))_+
+    double max_crossing() const {
         double c = 0.0;
         for (int j = 0; j + 1 < h_; ++j) c = std::max(c, (qs(j) - qs(j + 1)).maxCoeff());
         return std::max(c, 0.0);
     }
-    int n_crossing_pairs() const {   // number of (station, j) with q_{j+1}(s) < q_j(s)
+    int n_crossing_pairs() const {
         int c = 0;
         for (int j = 0; j + 1 < h_; ++j) c += static_cast<int>(((qs(j) - qs(j + 1)).array() > 0.0).count());
         return c;
@@ -518,8 +469,7 @@ class MQSRStation {
         return out;
     }
 
-    // weighted semiparametric PDE-penalised least squares in station space:
-    // min 1/2 (v + X b)' diag(Om) (v + X b) - (v + X b)' r + lam/2 v' E v
+    // Weighted least squares step in station space
     void solve_wls(const DVec& Om, const DVec& r, double lam, bool covariates, DVec& v, DVec& b) const {
         const int qq = covariates ? q_ : 0;
         DMat A = DMat::Zero(S_ + qq, S_ + qq);
@@ -537,7 +487,7 @@ class MQSRStation {
         if (covariates) b = x.tail(q_); else b = DVec::Zero(q_);
     }
 
-    // FPIRLS exactly as fdapde::models::FPIRLS<QSRPDE> (init: SRPDE with W = I/n and 2*lambda)
+    // Single-quantile FPIRLS
     int fpirls(double alpha, double lam, DVec& v, DVec& b, double& J_out) const {
         const double inv_n = 1.0 / n_;
         DVec Om = sd_.m * inv_n, r = DVec::Zero(S_);
@@ -583,14 +533,13 @@ class MQSRStation {
         return k;
     }
 
-    // one MM step on the coupled problem (paper Prop. 2 / eq. 10), solved by block-tridiagonal
-    // (block Cholesky) elimination over the quantile index, with blocks of size S+q
+    // Coupled MM step via block-tridiagonal Cholesky over quantiles
     void mm_step(double gamma_eff) {
         const int B = S_ + q_;
         const double inv_n = 1.0 / n_;
         std::vector<DVec> qv(h_);
         for (int j = 0; j < h_; ++j) qv[j] = qs(j);
-        // data majoriser: W = 1/(2 n |r|), z = y - (1 - 2 alpha)|r|
+        // Data majoriser
         std::vector<DVec> Om(h_, DVec::Zero(S_)), rq(h_, DVec::Zero(S_));
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
@@ -607,7 +556,7 @@ class MQSRStation {
                     rq[j](s) += w * z;
                 }
         }
-        // crossing majoriser: Delta = 1/(2 delta), delta = |eps - d|; linear term eps*Delta + 1/2
+        // Crossing majoriser
         std::vector<DVec> kap(std::max(h_ - 1, 0), DVec::Zero(S_));
         for (int j = 0; j + 1 < h_; ++j) {
             for (int s = 0; s < S_; ++s) {
@@ -622,7 +571,7 @@ class MQSRStation {
                 rq[j](s) -= lin;
             }
         }
-        // block-tridiagonal elimination
+        // Block-tridiagonal solve
         std::vector<Eigen::LLT<DMat>> Cfac(h_);
         std::vector<DMat> Up(h_);
         std::vector<DVec> yv(h_);

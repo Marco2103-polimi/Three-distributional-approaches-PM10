@@ -9,18 +9,11 @@ run_bsa_frk_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
   ensure_dir(cv_dir)
   folds <- readRDS(folds_path)
 
-  d1_meta_path <- file.path(cfg$paths$d1_trimmed, "D1_metadata.rds")
-  d1_meta <- readRDS(d1_meta_path)
+  d0_meta_path <- file.path(cfg$paths$trim_inputs, "D0_metadata.rds")
+  d0_meta <- readRDS(d0_meta_path)
   sh_area_path <- file.path(cfg$paths$geometries, "sh_area_north_geocoord.RData")
-  e_sh <- new.env(parent = emptyenv())
-  load(sh_area_path, envir = e_sh)
-  vec_locs_id_comuni <- map_stations_to_municipalities(
-    locs = d1_meta$locs,
-    sh_area = e_sh$sh_area_north_geocoord,
-    lon_scale = cfg$lon_scale
-  )
 
-  df_cent <- d1_meta$df_centraline
+  df_cent <- d0_meta$df_centraline
   st_all_utm <- if (!identical(sf::st_crs(df_cent)$epsg, as.integer(bp$crs_epsg))) {
     sf::st_transform(df_cent, bp$crs_epsg)
   } else {
@@ -44,7 +37,7 @@ run_bsa_frk_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
   )
   n_basis <- attributes(basis_obj)$n
 
-  n_workers <- min(as.integer(cfg$cv_workers), n_fold)
+  n_workers <- min(8L, as.integer(cfg$cv_workers), n_fold)
   cat(sprintf(
     "=== Step 05 [BSA-FRK]: Parallel %d-fold Spatial CV (%d bases, nres=%d) on %d workers ===\n",
     n_fold, n_basis, as.integer(bp$basis_nres), n_workers
@@ -53,13 +46,12 @@ run_bsa_frk_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
 
   proj_root <- cfg$project_root
   baus_rds_path <- cfg$paths$cfrk_baus_rds
-  q1_path <- file.path(cfg$paths$outputs_trim, "df_Q1_at_stations.rds")
-  q99_path <- file.path(cfg$paths$outputs_trim, "df_Q99_at_stations.rds")
   threshold <- cfg$exceedance_threshold
+  threshold45 <- cfg$supp_exceedance_threshold
   alphas <- cfg$mqsr_alphas
-  n_pred_pts <- cfg$cv_params$n_points_pred_support
+  n_pred_pts <- cfg$density_params$n_points_pred_support
 
-  worker_init <- function(proj_root, baus_rds_path, basis_obj, d1_meta_path, q1_path, q99_path, sh_area_path, bp) {
+  worker_init <- function(proj_root, baus_rds_path, basis_obj, d0_meta_path, sh_area_path, bp) {
     suppressPackageStartupMessages({
       library(FRK)
       library(sf)
@@ -84,42 +76,31 @@ run_bsa_frk_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
     cache <- new.env(parent = globalenv())
     cache$baus_sp <- baus_sp
     cache$basis_obj <- basis_obj
-    cache$d1_meta <- readRDS(d1_meta_path)
-    cache$df_q1_st <- readRDS(q1_path)
-    cache$df_q99_st <- readRDS(q99_path)
+    cache$df_centraline <- readRDS(d0_meta_path)$df_centraline
     cache$comuni_utm <- comuni_utm
     assign(".bsa_frk_worker_cache", cache, envir = .GlobalEnv)
     TRUE
   }
 
-  worker_fold_fn <- function(ind, folds, vec_locs_id_comuni, cv_dir, bp, threshold, alphas, n_pred_pts) {
+  worker_fold_fn <- function(ind, folds, cv_dir, bp, threshold, threshold45, alphas, n_pred_pts) {
     t_fold <- proc.time()[[3L]]
     cache <- get(".bsa_frk_worker_cache", envir = .GlobalEnv)
     baus_sp <- cache$baus_sp
     basis_obj <- cache$basis_obj
-    d1_meta <- cache$d1_meta
-    df_q1_st <- cache$df_q1_st
-    df_q99_st <- cache$df_q99_st
+    df_centraline <- cache$df_centraline
     comuni_utm <- cache$comuni_utm
 
     fold_dir <- file.path(cv_dir, paste0("fold", ind))
     ensure_dir(fold_dir)
+    fold_data <- readRDS(file.path(fold_dir, "fold_data.rds"))
 
-    test_ids_chr <- as.character(as.numeric(folds[[ind]]))
-    muni_locs_chr <- as.character(as.numeric(vec_locs_id_comuni))
-    station_codes <- as.character(d1_meta$df_centraline$air_quality_station_nat_code)
-    is_test_st <- muni_locs_chr %in% test_ids_chr
-    train_codes <- station_codes[!is_test_st]
-    test_codes <- station_codes[is_test_st]
-
-    df_obs_d1 <- d1_meta$df_observations_D1
-    obs_st_chr <- as.character(df_obs_d1$air_quality_station_nat_code)
-    df_obs_train <- df_obs_d1[obs_st_chr %in% train_codes, , drop = FALSE]
-    df_obs_test <- df_obs_d1[obs_st_chr %in% test_codes, , drop = FALSE]
+    station_codes <- fold_data$station_codes
+    df_q1_st <- fold_data$df_q1_st
+    df_q99_st <- fold_data$df_q99_st
 
     fpca_obj <- compute_bsa_aligned_fpca(
-      df_obs = df_obs_train,
-      df_centraline = d1_meta$df_centraline,
+      df_obs = fold_data$df_obs_train_trim,
+      df_centraline = df_centraline,
       df_q1_st = df_q1_st,
       df_q99_st = df_q99_st,
       bp = bp
@@ -129,7 +110,7 @@ run_bsa_frk_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
     if (anyNA(idx_st)) {
       stop("Station code mismatch in fold ", ind)
     }
-    st_sub <- d1_meta$df_centraline[idx_st, , drop = FALSE]
+    st_sub <- df_centraline[idx_st, , drop = FALSE]
     st_utm <- if (!identical(sf::st_crs(st_sub)$epsg, as.integer(bp$crs_epsg))) {
       sf::st_transform(st_sub, bp$crs_epsg)
     } else {
@@ -148,7 +129,7 @@ run_bsa_frk_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
     )
     sp::coordnames(stations_sp) <- c("x", "y")
 
-    comuni_test_utm <- comuni_utm[as.character(as.numeric(comuni_utm$id_area)) %in% test_ids_chr, , drop = FALSE]
+    comuni_test_utm <- comuni_utm[as.character(comuni_utm$id_area) %in% fold_data$test_ids_chr, , drop = FALSE]
 
     score_fit <- fit_predict_bsa_frk_scores_serial(
       stations_sp = stations_sp,
@@ -159,23 +140,26 @@ run_bsa_frk_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
       bp = bp
     )
 
-    # Observation-weighted municipal Q1, Q99, and adj_thr across test observations (matching BSAFRK_sources/CV.R)
+    # Observation-weighted municipal Q1, Q99, and adj_thr across trimmed test observations
+    df_obs_test <- fold_data$df_obs_test_trim
     obs_codes_test <- as.character(df_obs_test$air_quality_station_nat_code)
-    obs_muni <- muni_locs_chr[match(obs_codes_test, station_codes)]
+    obs_muni <- fold_data$muni_of_station[match(obs_codes_test, station_codes)]
     q1_obs <- df_q1_st$sol[match(obs_codes_test, as.character(df_q1_st$nat_code))]
     q99_obs <- df_q99_st$sol[match(obs_codes_test, as.character(df_q99_st$nat_code))]
     if (anyNA(obs_muni) || anyNA(q1_obs) || anyNA(q99_obs)) {
       stop("Missing station trim info in test observations of fold ", ind)
     }
     adj_thr_obs <- (threshold - q1_obs) / (q99_obs - q1_obs)
+    adj_thr45_obs <- (threshold45 - q1_obs) / (q99_obs - q1_obs)
     df_test_trim <- data.frame(
       id_area = obs_muni,
       Q1 = q1_obs,
       Q99 = q99_obs,
       adj_thr = adj_thr_obs,
+      adj_thr45 = adj_thr45_obs,
       stringsAsFactors = FALSE
     )
-    agg_test <- stats::aggregate(cbind(Q1, Q99, adj_thr) ~ id_area, data = df_test_trim, FUN = mean)
+    agg_test <- stats::aggregate(cbind(Q1, Q99, adj_thr, adj_thr45) ~ id_area, data = df_test_trim, FUN = mean)
 
     muni_ids_out <- as.character(as.numeric(comuni_test_utm$id_area))
     idx_agg <- match(muni_ids_out, as.character(agg_test$id_area))
@@ -185,12 +169,14 @@ run_bsa_frk_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
     q1_muni <- agg_test$Q1[idx_agg]
     q99_muni <- agg_test$Q99[idx_agg]
     adj_thr_muni <- agg_test$adj_thr[idx_agg]
+    adj_thr45_muni <- agg_test$adj_thr45[idx_agg]
 
     z_grid <- fpca_obj$z_grid
     n_pts <- length(z_grid)
     z_step <- 1 / n_pts
     n_test <- nrow(comuni_test_utm)
     prob_pred <- numeric(n_test)
+    prob_pred45 <- numeric(n_test)
     q_rows <- vector("list", n_test)
 
     for (i in seq_len(n_test)) {
@@ -207,6 +193,13 @@ run_bsa_frk_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
       idx_over <- z_grid > adj_thr_muni[i]
       prob_pred[i] <- if (sum(idx_over) >= 2L) {
         robCompositions::trapzc(step = z_step, f = aligned_dens[idx_over])
+      } else {
+        0
+      }
+
+      idx_over45 <- z_grid > adj_thr45_muni[i]
+      prob_pred45[i] <- if (sum(idx_over45) >= 2L) {
+        robCompositions::trapzc(step = z_step, f = aligned_dens[idx_over45])
       } else {
         0
       }
@@ -242,7 +235,7 @@ run_bsa_frk_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
     }
 
     fold_pred <- list(
-      prob_df = data.frame(id_area = muni_ids_out, prob = prob_pred, stringsAsFactors = FALSE),
+      prob_df = data.frame(id_area = muni_ids_out, prob = prob_pred, prob45 = prob_pred45, stringsAsFactors = FALSE),
       quantiles_df = do.call(rbind, q_rows),
       n_na_imputed = score_fit$n_na_imputed,
       elapsed = proc.time()[[3L]] - t_fold
@@ -254,16 +247,16 @@ run_bsa_frk_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
   cl <- parallel::makePSOCKcluster(n_workers)
   on.exit(parallel::stopCluster(cl), add = TRUE)
 
-  parallel::clusterCall(cl, worker_init, proj_root, baus_rds_path, basis_obj, d1_meta_path, q1_path, q99_path, sh_area_path, bp)
+  parallel::clusterCall(cl, worker_init, proj_root, baus_rds_path, basis_obj, d0_meta_path, sh_area_path, bp)
   fold_results <- parallel::parLapplyLB(
     cl,
     seq_len(n_fold),
     worker_fold_fn,
     folds = folds,
-    vec_locs_id_comuni = vec_locs_id_comuni,
     cv_dir = cv_dir,
     bp = bp,
     threshold = threshold,
+    threshold45 = threshold45,
     alphas = alphas,
     n_pred_pts = n_pred_pts
   )

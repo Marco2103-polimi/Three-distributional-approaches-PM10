@@ -37,14 +37,9 @@ ensure_cpp_binaries <- function(cfg, binary_name) {
   src_files <- c(
     file.path(cpp_dir, "CMakeLists.txt"),
     file.path(cpp_dir, "src", "io_utils.hpp"),
-    file.path(cpp_dir, "src", paste0(binary_name, ".cpp"))
+    file.path(cpp_dir, "src", paste0(binary_name, ".cpp")),
+    file.path(cpp_dir, "src", "mqsr_station.hpp")
   )
-  for (hdr in c("mqsrpde_light.hpp", "mqsr_station.hpp")) {
-    hdr_path <- file.path(cpp_dir, "src", hdr)
-    if (file.exists(hdr_path)) {
-      src_files <- c(src_files, hdr_path)
-    }
-  }
 
   needs_build <- !file.exists(bin_path)
   if (!needs_build) {

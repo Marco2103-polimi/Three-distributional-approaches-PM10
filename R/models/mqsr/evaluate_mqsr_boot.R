@@ -93,7 +93,7 @@ evaluate_mqsr_boot <- function(cfg,
       t_b <- proc.time()[[3L]]
       cache <- get(".mqsr_boot_eval_cache", envir = .GlobalEnv)
       cfg <- cache$cfg
-      cp <- cfg$cv_params
+      dp <- cfg$density_params
       alphas <- cfg$mqsr_alphas
       h <- length(alphas)
       nnodes <- cache$nnodes
@@ -144,8 +144,10 @@ evaluate_mqsr_boot <- function(cfg,
 
         basis_i <- build_adaptive_gaussian_basis(
           quantiles_p = q_p,
-          num_basis = cp$num_basis,
-          scale_sd_denom = cp$scale_sd_denom
+          num_basis = dp$num_basis,
+          scale_sd_denom = dp$scale_sd_denom,
+          support_min = q1_vec[i],
+          support_max = q99_vec[i]
         )
         res_i <- reconstruct_density_qp(
           quantiles_p = q_p,
@@ -154,26 +156,22 @@ evaluate_mqsr_boot <- function(cfg,
           sd_basis = basis_i$sd_basis,
           start_prediction_support = q1_vec[i],
           end_prediction_support = q99_vec[i],
-          n_points_support = cp$n_points_support,
-          n_points_pred_support = cp$n_points_pred_support,
-          lambda_reg = cp$lambda_reg,
-          normalize_pdf = cp$normalize_pdf
+          n_points_support = dp$n_points_support,
+          n_points_pred_support = dp$n_points_pred_support,
+          lambda_reg = dp$lambda_reg,
+          normalize_pdf = dp$normalize_pdf
         )
 
-        supp <- res_i$support_pred
-        if (thr_orig > max(supp)) {
-          prob_dens[i] <- 0
-        } else if (thr_orig < min(supp)) {
-          prob_dens[i] <- 1
-        } else {
-          cdf_thr <- stats::approx(x = supp, y = res_i$cdf_seq_x_pred, xout = thr_orig)$y
-          prob_dens[i] <- min(1, max(0, 1 - cdf_thr))
-        }
+        prob_dens[i] <- prob_exceedance_from_density(
+          threshold = thr_orig,
+          support = res_i$support_pred,
+          cdf = res_i$cdf_seq_x_pred
+        )
 
         show_idx <- match(sh_ids[i], showcase_ids)
         if (!is.na(show_idx)) {
           nm <- names(showcase_map)[show_idx]
-          showcase_dens[[nm]] <- cbind(x = supp, pdf = res_i$dens_seq_x_pred)
+          showcase_dens[[nm]] <- cbind(x = res_i$support_pred, pdf = res_i$dens_seq_x_pred)
         }
       }
 

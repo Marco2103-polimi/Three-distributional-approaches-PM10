@@ -55,8 +55,10 @@ compute_showcase_point_densities_for_boot <- function(cfg, showcase_map, muni_ta
     q_p <- as.numeric(area_avg_mqsr[[id_i]]) * cfg$y_scale
     basis_i <- build_adaptive_gaussian_basis(
       quantiles_p = q_p,
-      num_basis = cp$num_basis,
-      scale_sd_denom = cp$scale_sd_denom
+      num_basis = dp$num_basis,
+      scale_sd_denom = dp$scale_sd_denom,
+      support_min = q1_i,
+      support_max = q99_i
     )
     res_mqsr <- reconstruct_density_qp(
       quantiles_p = q_p,
@@ -65,10 +67,10 @@ compute_showcase_point_densities_for_boot <- function(cfg, showcase_map, muni_ta
       sd_basis = basis_i$sd_basis,
       start_prediction_support = q1_i,
       end_prediction_support = q99_i,
-      n_points_support = cp$n_points_support,
-      n_points_pred_support = cp$n_points_pred_support,
-      lambda_reg = cp$lambda_reg,
-      normalize_pdf = cp$normalize_pdf
+      n_points_support = dp$n_points_support,
+      n_points_pred_support = dp$n_points_pred_support,
+      lambda_reg = dp$lambda_reg,
+      normalize_pdf = dp$normalize_pdf
     )
     mqsr_pts[[nm]] <- cbind(x = res_mqsr$support_pred, pdf = res_mqsr$dens_seq_x_pred)
 
@@ -111,8 +113,7 @@ plot_boot_uq_grid_3x3 <- function(sh_area, uq_sf_df, out_path, trans_unc = "iden
     )
 
   p_pred <- ggplot(uq_sf_df[uq_sf_df$Metric == "Prediction", ]) +
-    geom_sf(aes(fill = value), color = "transparent", na.rm = TRUE) +
-    geom_sf(data = sh_area, fill = NA, color = "gray25", linewidth = 0.08) +
+    geom_sf(aes(fill = value), color = NA, na.rm = TRUE) +
     scale_fill_viridis_c(option = "viridis", name = "Exc. prob.", limits = pred_lim) +
     scale_x_continuous(breaks = seq(7, 14, by = 2), labels = paste0(seq(7, 14, by = 2), "\u00B0E")) +
     scale_y_continuous(breaks = seq(44, 47, by = 1), labels = paste0(format(seq(44, 47, by = 1), nsmall = 1), "\u00B0N")) +
@@ -126,8 +127,7 @@ plot_boot_uq_grid_3x3 <- function(sh_area, uq_sf_df, out_path, trans_unc = "iden
     )
 
   p_sd <- ggplot(uq_sf_df[uq_sf_df$Metric == "Std. Dev.", ]) +
-    geom_sf(aes(fill = value), color = "transparent", na.rm = TRUE) +
-    geom_sf(data = sh_area, fill = NA, color = "gray25", linewidth = 0.08) +
+    geom_sf(aes(fill = value), color = NA, na.rm = TRUE) +
     scale_fill_viridis_c(option = "inferno", name = "Std. dev.", limits = sd_lim, trans = trans_unc) +
     scale_x_continuous(breaks = seq(7, 14, by = 2), labels = paste0(seq(7, 14, by = 2), "\u00B0E")) +
     scale_y_continuous(breaks = seq(44, 47, by = 1), labels = paste0(format(seq(44, 47, by = 1), nsmall = 1), "\u00B0N")) +
@@ -141,8 +141,7 @@ plot_boot_uq_grid_3x3 <- function(sh_area, uq_sf_df, out_path, trans_unc = "iden
     )
 
   p_bw <- ggplot(uq_sf_df[uq_sf_df$Metric == "Bag Width", ]) +
-    geom_sf(aes(fill = value), color = "transparent", na.rm = TRUE) +
-    geom_sf(data = sh_area, fill = NA, color = "gray25", linewidth = 0.08) +
+    geom_sf(aes(fill = value), color = NA, na.rm = TRUE) +
     scale_fill_viridis_c(option = "inferno", name = "Bag width", limits = bw_lim, trans = trans_unc) +
     scale_x_continuous(breaks = seq(7, 14, by = 2), labels = paste0(seq(7, 14, by = 2), "\u00B0E")) +
     scale_y_continuous(breaks = seq(44, 47, by = 1), labels = paste0(format(seq(44, 47, by = 1), nsmall = 1), "\u00B0N")) +
@@ -154,17 +153,21 @@ plot_boot_uq_grid_3x3 <- function(sh_area, uq_sf_df, out_path, trans_unc = "iden
     )
 
   plot_grid <- p_pred / p_sd / p_bw
-  ggsave(filename = out_path, plot = plot_grid, width = 24, height = 16, device = grDevices::cairo_pdf)
+  if (grepl("\\.png$", out_path, ignore.case = TRUE)) {
+    ggsave(filename = out_path, plot = plot_grid, width = 24, height = 16, dpi = 300, bg = "white")
+  } else {
+    ggsave(filename = out_path, plot = plot_grid, width = 24, height = 16, device = grDevices::cairo_pdf)
+  }
   invisible(out_path)
 }
 
-plot_boot_q95_sd_comparison <- function(sh_area, q95_sd_mqsr, q95_sd_bsa, out_compare_path, out_diff_path) {
+plot_boot_q95_sd_comparison <- function(sh_area, q95_sd_mqsr, q95_sd_bsa, out_compare_path, out_diff_path = NULL) {
   suppressPackageStartupMessages({
     library(ggplot2)
     library(sf)
   })
   ensure_dir(dirname(out_compare_path))
-  ensure_dir(dirname(out_diff_path))
+  if (!is.null(out_diff_path)) ensure_dir(dirname(out_diff_path))
 
   sh_ids <- as.character(sh_area$id_area)
   df_both <- rbind(
@@ -176,7 +179,7 @@ plot_boot_q95_sd_comparison <- function(sh_area, q95_sd_mqsr, q95_sd_bsa, out_co
   common_lim <- range(sf_both$sd_q95, na.rm = TRUE)
 
   p_cmp <- ggplot(sf_both) +
-    geom_sf(aes(fill = sd_q95), color = "gray25", linewidth = 0.05, na.rm = TRUE) +
+    geom_sf(aes(fill = sd_q95), color = "gray35", linewidth = 0.08, na.rm = TRUE) +
     scale_fill_viridis_c(
       option = "inferno",
       name = expression("Std. dev. (" * q[0.95] * ")"),
@@ -195,28 +198,30 @@ plot_boot_q95_sd_comparison <- function(sh_area, q95_sd_mqsr, q95_sd_bsa, out_co
     )
   ggsave(filename = out_compare_path, plot = p_cmp, width = 16, height = 7, device = grDevices::cairo_pdf)
 
-  df_diff <- data.frame(id_area = sh_ids, diff_sd = q95_sd_mqsr - q95_sd_bsa, stringsAsFactors = FALSE)
-  sf_diff <- merge(sh_area, df_diff, by = "id_area", all.x = TRUE)
-  max_abs <- max(abs(sf_diff$diff_sd), na.rm = TRUE)
+  if (!is.null(out_diff_path)) {
+    df_diff <- data.frame(id_area = sh_ids, diff_sd = q95_sd_mqsr - q95_sd_bsa, stringsAsFactors = FALSE)
+    sf_diff <- merge(sh_area, df_diff, by = "id_area", all.x = TRUE)
+    max_abs <- max(abs(sf_diff$diff_sd), na.rm = TRUE)
 
-  p_diff <- ggplot(sf_diff) +
-    geom_sf(aes(fill = diff_sd), color = "gray25", linewidth = 0.05, na.rm = TRUE) +
-    scale_fill_gradient2(
-      low = "#2166AC", mid = "white", high = "#B2182B",
-      midpoint = 0,
-      limits = c(-max_abs, max_abs),
-      name = "SD(MQSR) - SD(BSA-FRK)"
-    ) +
-    scale_x_continuous(breaks = seq(7, 14, by = 2), labels = paste0(seq(7, 14, by = 2), "\u00B0E")) +
-    scale_y_continuous(breaks = seq(44, 47, by = 1), labels = paste0(format(seq(44, 47, by = 1), nsmall = 1), "\u00B0N")) +
-    theme_minimal() +
-    theme(
-      axis.text = element_text(color = "black", size = 14),
-      axis.title = element_blank(),
-      panel.grid.major = element_line(color = "gray90"),
-      panel.grid.minor = element_blank()
-    )
-  ggsave(filename = out_diff_path, plot = p_diff, width = 10, height = 7, device = grDevices::cairo_pdf)
+    p_diff <- ggplot(sf_diff) +
+      geom_sf(aes(fill = diff_sd), color = "gray35", linewidth = 0.08, na.rm = TRUE) +
+      scale_fill_gradient2(
+        low = "#2166AC", mid = "white", high = "#B2182B",
+        midpoint = 0,
+        limits = c(-max_abs, max_abs),
+        name = "SD(MQSR) - SD(BSA-FRK)"
+      ) +
+      scale_x_continuous(breaks = seq(7, 14, by = 2), labels = paste0(seq(7, 14, by = 2), "\u00B0E")) +
+      scale_y_continuous(breaks = seq(44, 47, by = 1), labels = paste0(format(seq(44, 47, by = 1), nsmall = 1), "\u00B0N")) +
+      theme_minimal() +
+      theme(
+        axis.text = element_text(color = "black", size = 14),
+        axis.title = element_blank(),
+        panel.grid.major = element_line(color = "gray90"),
+        panel.grid.minor = element_blank()
+      )
+    ggsave(filename = out_diff_path, plot = p_diff, width = 10, height = 7, device = grDevices::cairo_pdf)
+  }
   invisible(list(compare = out_compare_path, diff = out_diff_path))
 }
 
@@ -226,14 +231,14 @@ plot_boot_showcase_densities <- function(mqsr_boot_dens,
                                          target_names,
                                          threshold = 50,
                                          out_grey_path,
-                                         out_clr_path) {
+                                         out_clr_path = NULL) {
   suppressPackageStartupMessages({
     library(ggplot2)
     library(robCompositions)
     library(fdaPOIFD)
   })
   ensure_dir(dirname(out_grey_path))
-  ensure_dir(dirname(out_clr_path))
+  if (!is.null(out_clr_path)) ensure_dir(dirname(out_clr_path))
 
   boot_rows <- list()
   pred_rows <- list()
@@ -319,35 +324,37 @@ plot_boot_showcase_densities <- function(mqsr_boot_dens,
     )
   ggsave(filename = out_grey_path, plot = p_grey, width = 14, height = 10, device = grDevices::cairo_pdf)
 
-  p_clr <- ggplot() +
-    geom_line(
-      data = df_boot_ord,
-      aes(x = x, y = y, group = Replicate, color = DepthNorm),
-      alpha = 0.85, linewidth = 0.55
-    ) +
-    geom_line(
-      data = df_pred,
-      aes(x = x, y = y),
-      color = "black", linetype = "dashed", linewidth = 0.95
-    ) +
-    geom_vline(xintercept = threshold, color = "black", linetype = "dotted", linewidth = 0.6) +
-    scale_color_gradientn(
-      colours = c("blue", "cyan", "yellow", "red"),
-      name = "CLR MBD rank"
-    ) +
-    facet_grid(Municipality ~ Method, scales = "free_y") +
-    coord_cartesian(xlim = c(9, 100)) +
-    labs(
-      x = expression(PM[10] * " (" * mu * "g/" * m^3 * ")"),
-      y = "Density",
-      title = "Bootstrap Densities Colored by CLR Modified Band Depth"
-    ) +
-    theme_minimal(base_size = 13) +
-    theme(
-      strip.text = element_text(size = 14, face = "bold"),
-      panel.grid.minor = element_blank()
-    )
-  ggsave(filename = out_clr_path, plot = p_clr, width = 14, height = 10, device = grDevices::cairo_pdf)
+  if (!is.null(out_clr_path)) {
+    p_clr <- ggplot() +
+      geom_line(
+        data = df_boot_ord,
+        aes(x = x, y = y, group = Replicate, color = DepthNorm),
+        alpha = 0.85, linewidth = 0.55
+      ) +
+      geom_line(
+        data = df_pred,
+        aes(x = x, y = y),
+        color = "black", linetype = "dashed", linewidth = 0.95
+      ) +
+      geom_vline(xintercept = threshold, color = "black", linetype = "dotted", linewidth = 0.6) +
+      scale_color_gradientn(
+        colours = c("blue", "cyan", "yellow", "red"),
+        name = "CLR MBD rank"
+      ) +
+      facet_grid(Municipality ~ Method, scales = "free_y") +
+      coord_cartesian(xlim = c(9, 100)) +
+      labs(
+        x = expression(PM[10] * " (" * mu * "g/" * m^3 * ")"),
+        y = "Density",
+        title = "Bootstrap Densities Colored by CLR Modified Band Depth"
+      ) +
+      theme_minimal(base_size = 13) +
+      theme(
+        strip.text = element_text(size = 14, face = "bold"),
+        panel.grid.minor = element_blank()
+      )
+    ggsave(filename = out_clr_path, plot = p_clr, width = 14, height = 10, device = grDevices::cairo_pdf)
+  }
 
   invisible(list(grey = out_grey_path, clr_mbd = out_clr_path))
 }
@@ -362,8 +369,6 @@ evaluate_all_boot_uq <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb) {
 
   cat("=== Step 06 [All Models]: Bootstrap Uncertainty Quantification Comparison ===\n")
   ensure_dir(boot_dir)
-  fig_boot_dir <- file.path(boot_dir, "figures")
-  ensure_dir(fig_boot_dir)
   ensure_dir(cfg$paths$paper_figures_main)
   ensure_dir(cfg$paths$paper_figures_supp)
 
@@ -447,15 +452,11 @@ evaluate_all_boot_uq <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb) {
   plot_boot_uq_grid_3x3(
     sh_area = sh_area_north_geocoord,
     uq_sf_df = uq_sf_df,
-    out_path = file.path(cfg$paths$paper_figures_main, "fig_boot_uq_grid_3x3.pdf"),
+    out_path = file.path(cfg$paths$paper_figures_main, "fig_boot_uq_grid_3x3.png"),
     trans_unc = "identity"
   )
-  plot_boot_uq_grid_3x3(
-    sh_area = sh_area_north_geocoord,
-    uq_sf_df = uq_sf_df,
-    out_path = file.path(fig_boot_dir, "fig_boot_uq_grid_3x3_sqrt.pdf"),
-    trans_unc = "sqrt"
-  )
+  old_grid_pdf <- file.path(cfg$paths$paper_figures_main, "fig_boot_uq_grid_3x3.pdf")
+  if (file.exists(old_grid_pdf)) unlink(old_grid_pdf)
 
   # Q95 SD comparison: MQSR vs BSA-FRK
   mqsr_q95_obj <- readRDS(file.path(boot_dir, "mqsr", "mqsr_boot_q95.rds"))
@@ -470,7 +471,7 @@ evaluate_all_boot_uq <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb) {
     q95_sd_mqsr = q95_sd_mqsr,
     q95_sd_bsa = q95_sd_bsa,
     out_compare_path = file.path(cfg$paths$paper_figures_supp, "fig_supp_boot_q95_sd_mqsr_vs_bsafrk.pdf"),
-    out_diff_path = file.path(fig_boot_dir, "boot_q95_sd_diff_mqsr_minus_bsafrk.pdf")
+    out_diff_path = NULL
   )
 
   # Showcase bootstrap densities (Milano, Sondrio)
@@ -487,7 +488,7 @@ evaluate_all_boot_uq <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb) {
     target_names = cfg$cv_showcase_municipalities,
     threshold = cfg$exceedance_threshold,
     out_grey_path = file.path(cfg$paths$paper_figures_supp, "fig_supp_boot_densities_milano_sondrio.pdf"),
-    out_clr_path = file.path(fig_boot_dir, "boot_densities_mbd_clr_milano_sondrio.pdf")
+    out_clr_path = NULL
   )
 
   summary_df <- do.call(rbind, summary_rows)

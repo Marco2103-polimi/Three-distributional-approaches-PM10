@@ -2,7 +2,9 @@ build_northitaly_map <- function(sh_area,
                                  values_vec,
                                  title_str,
                                  fill_scale,
-                                 hide_legend = FALSE) {
+                                 hide_legend = FALSE,
+                                 border_color = "gray35",
+                                 border_linewidth = 0.08) {
   suppressPackageStartupMessages(requireNamespace("sf", quietly = TRUE))
   sh_plot <- sh_area
   sh_plot$fill_val <- values_vec
@@ -18,8 +20,8 @@ build_northitaly_map <- function(sh_area,
     ggplot2::ggtitle(title_str) +
     ggplot2::geom_sf(
       ggplot2::aes(fill = fill_val),
-      linetype = 1,
-      linewidth = 0.1,
+      color = if (is.na(border_color)) NA else border_color,
+      linewidth = border_linewidth,
       na.rm = TRUE
     ) +
     fill_scale
@@ -272,6 +274,83 @@ plot_cv_showcase_densities <- function(plot_data_list, out_path) {
   invisible(out_path)
 }
 
+add_city_highlights <- function(p, sh_area, target_cities, label_anchors) {
+  hl_sf <- sh_area[as.character(sh_area$COMUNE) %in% target_cities, , drop = FALSE]
+  if (nrow(hl_sf) == 0L) {
+    return(p)
+  }
+
+  hl_geo <- if (!identical(sf::st_crs(hl_sf)$epsg, 4326L)) {
+    sf::st_transform(hl_sf, 4326L)
+  } else {
+    hl_sf
+  }
+  cents <- suppressWarnings(sf::st_coordinates(sf::st_centroid(sf::st_geometry(hl_geo))))
+
+  df_ann <- data.frame(
+    COMUNE = as.character(hl_geo$COMUNE),
+    x_end  = cents[, 1L],
+    y_end  = cents[, 2L],
+    x_lbl  = vapply(as.character(hl_geo$COMUNE), function(nm) label_anchors[[nm]][["x"]], numeric(1)),
+    y_lbl  = vapply(as.character(hl_geo$COMUNE), function(nm) label_anchors[[nm]][["y"]], numeric(1)),
+    stringsAsFactors = FALSE
+  )
+
+  p +
+    ggplot2::geom_sf(
+      data = hl_geo,
+      fill = NA,
+      color = "black",
+      linewidth = 0.75,
+      inherit.aes = FALSE
+    ) +
+    ggplot2::geom_segment(
+      data = df_ann,
+      ggplot2::aes(x = x_lbl, y = y_lbl, xend = x_end, yend = y_end),
+      color = "black",
+      linewidth = 0.55,
+      arrow = grid::arrow(length = grid::unit(0.16, "cm"), type = "closed"),
+      inherit.aes = FALSE
+    ) +
+    ggplot2::geom_label(
+      data = df_ann,
+      ggplot2::aes(x = x_lbl, y = y_lbl, label = COMUNE),
+      fill = "white",
+      color = "black",
+      fontface = "bold",
+      size = 3.2,
+      linewidth = 0.35,
+      label.padding = grid::unit(0.18, "lines"),
+      inherit.aes = FALSE
+    )
+}
+
+add_who_city_highlights <- function(p, sh_area) {
+  add_city_highlights(
+    p = p,
+    sh_area = sh_area,
+    target_cities = c("Torino", "Milano", "Modena"),
+    label_anchors = list(
+      "Torino" = c(x = 6.75, y = 44.10),
+      "Milano" = c(x = 8.65, y = 46.85),
+      "Modena" = c(x = 10.95, y = 43.82)
+    )
+  )
+}
+
+add_showcase_city_highlights <- function(p, sh_area) {
+  add_city_highlights(
+    p = p,
+    sh_area = sh_area,
+    target_cities = c("Imperia", "Parma", "Montichiari"),
+    label_anchors = list(
+      "Imperia"     = c(x = 6.80, y = 43.85),
+      "Parma"       = c(x = 10.40, y = 43.82),
+      "Montichiari" = c(x = 9.35, y = 46.88)
+    )
+  )
+}
+
 plot_who_short_term_map <- function(sh_area, df_who_short, out_path) {
   cols_who_st <- c(
     "<= 45 (AQG)"       = "#2b83ba",
@@ -297,8 +376,7 @@ plot_who_short_term_map <- function(sh_area, df_who_short, out_path) {
     ggplot2::ggtitle("WHO Targets (99th Percentile)") +
     ggplot2::geom_sf(
       ggplot2::aes(fill = who_target_st),
-      color = "black",
-      linetype = 1,
+      color = "gray35",
       linewidth = 0.05,
       na.rm = TRUE
     ) +
@@ -308,6 +386,7 @@ plot_who_short_term_map <- function(sh_area, df_who_short, out_path) {
       drop = FALSE,
       na.value = "transparent"
     )
+  p <- add_who_city_highlights(p, sh_area)
   ggplot2::ggsave(filename = out_path, plot = p, device = "pdf", width = 10, height = 7)
   invisible(p)
 }
@@ -373,6 +452,56 @@ plot_cv_boxplots_2x2 <- function(fold_metrics_list, out_path) {
   invisible(out_path)
 }
 
+plot_cv_boxplot_single_metric <- function(fold_metrics_list,
+                                          metric_col,
+                                          ylab,
+                                          out_path,
+                                          method_order = c("Empirical", "UBK", "Frechet", "CFRK", "MQSR", "BSA-FRK")) {
+  ensure_dir(dirname(out_path))
+  cols_m <- get_paper_method_colors()
+
+  raw_names <- names(fold_metrics_list)
+  norm_names <- ifelse(raw_names == "Naive", "Empirical", raw_names)
+  names(fold_metrics_list) <- norm_names
+
+  all_df <- do.call(rbind, lapply(names(fold_metrics_list), function(m_name) {
+    d <- fold_metrics_list[[m_name]]
+    d$Method <- m_name
+    d
+  }))
+
+  sub_df <- all_df[!is.na(all_df[[metric_col]]), , drop = FALSE]
+  lvls <- method_order[method_order %in% unique(sub_df$Method)]
+  extra_lvls <- setdiff(unique(sub_df$Method), lvls)
+  lvls <- c(lvls, extra_lvls)
+  sub_df$Method <- factor(sub_df$Method, levels = lvls)
+
+  p <- ggplot2::ggplot(sub_df, ggplot2::aes(x = Method, y = .data[[metric_col]], fill = Method)) +
+    ggplot2::geom_boxplot(
+      color = "black",
+      alpha = 0.7,
+      outlier.colour = "black",
+      outlier.shape = 1
+    ) +
+    ggplot2::scale_fill_manual(values = cols_m) +
+    ggplot2::labs(title = "", y = ylab, x = "") +
+    ggplot2::theme_minimal(base_size = 18) +
+    ggplot2::theme(
+      axis.ticks.x = ggplot2::element_blank(),
+      legend.position = "none"
+    )
+
+  ggplot2::ggsave(
+    filename = out_path,
+    plot = p,
+    device = "pdf",
+    width = 8.5,
+    height = 5.5,
+    bg = "white"
+  )
+  invisible(out_path)
+}
+
 plot_exceedance_prob_multi <- function(sh_area,
                                        exc_prob_list,
                                        out_path,
@@ -400,7 +529,8 @@ plot_exceedance_prob_multi <- function(sh_area,
         name = "",
         limits = rng,
         na.value = "transparent"
-      )
+      ),
+      border_color = NA
     )
   })
 
@@ -421,7 +551,9 @@ plot_exceedance_days_multi <- function(sh_area,
                                        out_path,
                                        threshold = 50,
                                        days_limit = 35,
-                                       model_order = c("CFRK", "MQSR", "BSA-FRK")) {
+                                       model_order = c("CFRK", "MQSR", "BSA-FRK"),
+                                       stations_sf = NULL) {
+  suppressPackageStartupMessages(requireNamespace("sf", quietly = TRUE))
   ensure_dir(dirname(out_path))
   avail <- model_order[model_order %in% names(exc_days_list)]
   if (length(avail) == 0L) {
@@ -429,31 +561,75 @@ plot_exceedance_days_multi <- function(sh_area,
   }
 
   sh_ids <- as.character(sh_area$id_area)
-  panels <- lapply(avail, function(m) {
+  sh_list <- lapply(avail, function(m) {
     df_m <- exc_days_list[[m]]
     vals <- df_m$exceeds_days_limit[match(sh_ids, as.character(df_m$id_area))]
-    n_nc <- sum(vals, na.rm = TRUE)
-    n_tot <- sum(!is.na(vals))
-    build_northitaly_map(
-      sh_area = sh_area,
-      values_vec = vals,
-      title_str = sprintf("%s: > %d days > %d ug/m^3 (%d/%d)", m, days_limit, threshold, n_nc, n_tot),
-      fill_scale = ggplot2::scale_fill_manual(
-        values = c("TRUE" = "red", "FALSE" = NA),
-        guide = "none",
-        na.value = "transparent"
-      ),
-      hide_legend = TRUE
-    )
+    s <- sh_area
+    s$Method <- m
+    s$exceeds <- ifelse(is.na(vals), NA_character_, ifelse(vals, "TRUE", "FALSE"))
+    s
   })
+  sh_all <- do.call(rbind, sh_list)
+  sh_all$Method <- factor(sh_all$Method, levels = avail)
 
-  combined <- gridExtra::arrangeGrob(grobs = panels, nrow = 1, ncol = length(panels))
+  p <- ggplot2::ggplot(data = sh_all) +
+    ggplot2::geom_sf(
+      ggplot2::aes(fill = exceeds),
+      color = "gray35",
+      linewidth = 0.08,
+      na.rm = TRUE
+    ) +
+    ggplot2::scale_fill_manual(
+      values = c("TRUE" = "#CD5C6B", "FALSE" = "#BEBEBE"),
+      guide = "none",
+      na.value = "transparent"
+    )
+
+  if (!is.null(stations_sf)) {
+    stations_geo <- if (!identical(sf::st_crs(stations_sf), sf::st_crs(sh_area))) {
+      sf::st_transform(stations_sf, sf::st_crs(sh_area))
+    } else {
+      stations_sf
+    }
+    p <- p + ggplot2::geom_sf(
+      data = stations_geo,
+      color = "black",
+      size = 0.9,
+      shape = 16,
+      inherit.aes = FALSE
+    )
+  }
+
+  p <- p +
+    ggplot2::facet_wrap(~ Method, ncol = length(avail)) +
+    ggplot2::scale_x_continuous(
+      breaks = seq(7, 14, by = 1),
+      labels = paste0(seq(7, 14, by = 1), "\u00B0E")
+    ) +
+    ggplot2::scale_y_continuous(
+      breaks = seq(44, 47, by = 0.5),
+      labels = paste0(format(seq(44, 47, by = 0.5), nsmall = 1), "\u00B0N")
+    ) +
+    ggplot2::theme_bw(base_size = 11) +
+    ggplot2::theme(
+      strip.background = ggplot2::element_rect(fill = "#B3B3B3", color = NA),
+      strip.text = ggplot2::element_text(size = 14, face = "bold", color = "black"),
+      panel.border = ggplot2::element_rect(color = "grey80", fill = NA, linewidth = 0.5),
+      panel.grid.major = ggplot2::element_line(color = "grey90", linewidth = 0.35),
+      panel.grid.minor = ggplot2::element_blank(),
+      axis.title = ggplot2::element_blank(),
+      axis.text = ggplot2::element_text(size = 9, color = "grey30"),
+      axis.ticks = ggplot2::element_blank(),
+      legend.position = "none"
+    )
+
   ggplot2::ggsave(
     filename = out_path,
-    plot = combined,
-    device = "pdf",
-    width = 6.0 * length(panels),
-    height = 5.5,
+    plot = p,
+    device = grDevices::cairo_pdf,
+    width = 5.2 * length(avail),
+    height = 4.3,
+    bg = "white",
     limitsize = FALSE
   )
   invisible(out_path)
@@ -516,6 +692,7 @@ plot_compliance_agreement_trafficlight <- function(sh_area,
       plot.subtitle = ggplot2::element_text(size = 10, hjust = 0.5),
       legend.position = "bottom"
     )
+  p <- add_showcase_city_highlights(p, sh_area)
 
   ggplot2::ggsave(filename = out_path, plot = p, device = "pdf", width = 10, height = 7)
   invisible(list(plot = p, counts = counts, status = status_fct))
@@ -524,7 +701,9 @@ plot_compliance_agreement_trafficlight <- function(sh_area,
 plot_q95_multi <- function(sh_area,
                            q95_list,
                            out_path,
-                           model_order = c("MQSR", "BSA-FRK")) {
+                           model_order = c("MQSR", "BSA-FRK"),
+                           stations_sf = NULL) {
+  suppressPackageStartupMessages(requireNamespace("sf", quietly = TRUE))
   ensure_dir(dirname(out_path))
   avail <- model_order[model_order %in% names(q95_list)]
   if (length(avail) == 0L) {
@@ -535,29 +714,77 @@ plot_q95_multi <- function(sh_area,
   rng <- range(all_vals, na.rm = TRUE)
   sh_ids <- as.character(sh_area$id_area)
 
-  panels <- lapply(avail, function(m) {
+  sh_list <- lapply(avail, function(m) {
     df_m <- q95_list[[m]]
-    vals <- df_m$z[match(sh_ids, as.character(df_m$id_area))]
-    build_northitaly_map(
-      sh_area = sh_area,
-      values_vec = vals,
-      title_str = sprintf("%s: 95%% quantile", m),
-      fill_scale = ggplot2::scale_fill_gradientn(
-        colors = viridis::viridis(100),
-        name = "",
-        limits = rng,
-        na.value = "transparent"
-      )
-    )
+    s <- sh_area
+    s$Method <- m
+    s$q95_val <- df_m$z[match(sh_ids, as.character(df_m$id_area))]
+    s
   })
+  sh_all <- do.call(rbind, sh_list)
+  sh_all$Method <- factor(sh_all$Method, levels = avail)
 
-  combined <- gridExtra::arrangeGrob(grobs = panels, nrow = 1, ncol = length(panels))
+  p <- ggplot2::ggplot(data = sh_all) +
+    ggplot2::geom_sf(
+      ggplot2::aes(fill = q95_val),
+      color = "gray25",
+      linewidth = 0.08,
+      na.rm = TRUE
+    ) +
+    ggplot2::scale_fill_viridis_c(
+      option = "viridis",
+      name = expression(q[95]),
+      limits = rng,
+      na.value = "transparent"
+    )
+
+  if (!is.null(stations_sf)) {
+    stations_geo <- if (!identical(sf::st_crs(stations_sf), sf::st_crs(sh_area))) {
+      sf::st_transform(stations_sf, sf::st_crs(sh_area))
+    } else {
+      stations_sf
+    }
+    p <- p + ggplot2::geom_sf(
+      data = stations_geo,
+      color = "black",
+      size = 0.9,
+      shape = 16,
+      inherit.aes = FALSE
+    )
+  }
+
+  p <- p +
+    ggplot2::facet_wrap(~ Method, ncol = length(avail)) +
+    ggplot2::scale_x_continuous(
+      breaks = seq(7, 14, by = 1),
+      labels = paste0(seq(7, 14, by = 1), "\u00B0E")
+    ) +
+    ggplot2::scale_y_continuous(
+      breaks = seq(44, 47, by = 0.5),
+      labels = paste0(format(seq(44, 47, by = 0.5), nsmall = 1), "\u00B0N")
+    ) +
+    ggplot2::theme_bw(base_size = 11) +
+    ggplot2::theme(
+      strip.background = ggplot2::element_rect(fill = "#B3B3B3", color = NA),
+      strip.text = ggplot2::element_text(size = 14, face = "bold", color = "black"),
+      panel.border = ggplot2::element_rect(color = "grey80", fill = NA, linewidth = 0.5),
+      panel.grid.major = ggplot2::element_line(color = "grey90", linewidth = 0.35),
+      panel.grid.minor = ggplot2::element_blank(),
+      axis.title = ggplot2::element_blank(),
+      axis.text = ggplot2::element_text(size = 9, color = "grey30"),
+      axis.ticks = ggplot2::element_blank(),
+      legend.position = "right",
+      legend.title = ggplot2::element_text(size = 14),
+      legend.text = ggplot2::element_text(size = 11)
+    )
+
   ggplot2::ggsave(
     filename = out_path,
-    plot = combined,
-    device = "pdf",
-    width = 6.5 * length(panels),
-    height = 5.5,
+    plot = p,
+    device = grDevices::cairo_pdf,
+    width = 5.8 * length(avail) + 0.9,
+    height = 4.6,
+    bg = "white",
     limitsize = FALSE
   )
   invisible(out_path)
@@ -586,26 +813,40 @@ plot_who_short_term_multi <- function(sh_area,
   panels <- lapply(avail, function(m) {
     df_m <- who_short_list[[m]]
     vals <- df_m$who_target[match(sh_ids, as.character(df_m$id_area))]
-    build_northitaly_map(
+    p_panel <- build_northitaly_map(
       sh_area = sh_area,
       values_vec = vals,
-      title_str = sprintf("%s: WHO Targets (99th Percentile)", m),
+      title_str = m,
       fill_scale = ggplot2::scale_fill_manual(
         values = cols_who_st,
         name = "Target (ug/m^3)",
         drop = FALSE,
         na.value = "transparent"
-      )
-    )
+      ),
+      border_color = "gray35",
+      border_linewidth = 0.05
+    ) +
+      ggplot2::theme(plot.title = ggplot2::element_text(hjust = 0.5, size = 13, face = "bold"))
+    add_who_city_highlights(p_panel, sh_area)
   })
 
-  combined <- gridExtra::arrangeGrob(grobs = panels, nrow = 1, ncol = length(panels))
+  suppressPackageStartupMessages(requireNamespace("patchwork", quietly = TRUE))
+  combined <- patchwork::wrap_plots(panels, nrow = 1, guides = "collect") +
+    patchwork::plot_annotation(
+      title = "WHO targets on Q99",
+      theme = ggplot2::theme(
+        plot.title = ggplot2::element_text(size = 16, face = "bold", hjust = 0.5)
+      )
+    ) &
+    ggplot2::theme(legend.position = "right")
+
   ggplot2::ggsave(
     filename = out_path,
     plot = combined,
     device = "pdf",
-    width = 6.5 * length(panels),
-    height = 5.5,
+    width = 6.2 * length(panels) + 1.4,
+    height = 5.8,
+    bg = "white",
     limitsize = FALSE
   )
   invisible(out_path)
@@ -757,7 +998,7 @@ plot_pairwise_wilcox_bonf_table <- function(error_list,
     ggplot2::geom_text(
       ggplot2::aes(label = label, color = txt_col),
       size = font_size_cells,
-      lineheight = 0.92,
+      lineheight = 0.88,
       fontface = "bold"
     ) +
     ggplot2::scale_color_identity() +

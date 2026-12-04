@@ -7,13 +7,6 @@ evaluate_cfrk_cv <- function(cfg,
 
   n_fold <- cfg$cv_params$n_fold
   thr_orig <- cfg$exceedance_threshold
-  thr_scaled <- thr_orig / cfg$y_scale
-
-  d1_meta <- readRDS(file.path(cfg$paths$d1_trimmed, "D1_metadata.rds"))
-  n_obs_rip <- d1_meta$n_obs_rip
-  station_map <- rep(seq_along(n_obs_rip), times = n_obs_rip)
-  load(file.path(cfg$paths$geometries, "sh_area_north_geocoord.RData"))
-  vec_locs_id_comuni <- map_stations_to_municipalities(d1_meta$locs, sh_area_north_geocoord, cfg$lon_scale)
 
   cv_err_list <- vector("list", n_fold)
   for (ind in seq_len(n_fold)) {
@@ -30,17 +23,8 @@ evaluate_cfrk_cv <- function(cfg,
       stringsAsFactors = FALSE
     )
 
-    idxs_test_global <- read.csv(file.path(fold_dir, "glob_test_idxs.csv"))$x
-    y_test_fold <- read.csv(file.path(fold_dir, "y_test.csv"))$x
-    muni_ids_test_obs <- as.character(vec_locs_id_comuni[station_map[idxs_test_global]])
-
-    df_test_scaled <- data.frame(val = y_test_fold, id_area = muni_ids_test_obs, stringsAsFactors = FALSE)
-    df_emp <- stats::aggregate(
-      val ~ id_area,
-      data = df_test_scaled,
-      FUN = function(x) sum(x > thr_scaled) / length(x)
-    )
-    colnames(df_emp) <- c("id_area", "prob_emp")
+    fold_data <- readRDS(file.path(fold_dir, "fold_data.rds"))
+    df_emp <- compute_cv_emp_probs(fold_data, thr_orig)
 
     df_compare <- merge(df_est, df_emp, by = "id_area", all = FALSE)
     df_compare$error <- abs(df_compare$prob_est - df_compare$prob_emp)
@@ -114,10 +98,106 @@ update_cv_boxplots_2x2 <- function(cv_dir, fig_dir) {
   invisible(fold_metrics_list)
 }
 
+update_cv_p45_boxplot <- function(cv_dir, fig_dir_supp) {
+  model_files <- c(
+    "Empirical" = file.path(cv_dir, "fold_metrics_Empirical_p45.rds"),
+    "UBK"       = file.path(cv_dir, "fold_metrics_UBK_p45.rds"),
+    "Frechet"   = file.path(cv_dir, "fold_metrics_Frechet_p45.rds"),
+    "CFRK"      = file.path(cv_dir, "fold_metrics_CFRK_p45.rds"),
+    "MQSR"      = file.path(cv_dir, "fold_metrics_MQSR_p45.rds"),
+    "BSA-FRK"   = file.path(cv_dir, "fold_metrics_BSA_FRK_p45.rds")
+  )
+  fold_metrics_list <- list()
+  for (m_name in names(model_files)) {
+    if (file.exists(model_files[[m_name]])) {
+      fold_metrics_list[[m_name]] <- readRDS(model_files[[m_name]])
+    }
+  }
+  if (length(fold_metrics_list) > 0L) {
+    plot_cv_boxplot_single_metric(
+      fold_metrics_list = fold_metrics_list,
+      metric_col = "RMSE_p45",
+      ylab = expression(RMSE(p[2])),
+      out_path = file.path(fig_dir_supp, "fig_supp_cv_rmse_p45_boxplot.pdf")
+    )
+  }
+  invisible(fold_metrics_list)
+}
+
+evaluate_cfrk_cv_p45 <- function(cfg,
+                                 cv_dir = cfg$paths$outputs_cv_s30,
+                                 fig_dir_supp = cfg$paths$paper_figures_supp) {
+  cat("=== Step 05 [CFRK thr=45]: Evaluating 30-fold CV out-of-sample predictions ===\n")
+  ensure_dir(cv_dir)
+  ensure_dir(fig_dir_supp)
+
+  n_fold <- cfg$cv_params$n_fold
+  thr_45 <- cfg$supp_exceedance_threshold
+
+  cv_err_list <- vector("list", n_fold)
+  for (ind in seq_len(n_fold)) {
+    fold_dir <- file.path(cv_dir, paste0("fold", ind))
+    pred_path <- file.path(fold_dir, "cfrk_prob_pred_45.rds")
+    if (!file.exists(pred_path)) {
+      stop("Missing CFRK 45 ug/m^3 CV fold prediction: ", pred_path)
+    }
+
+    df_pred <- readRDS(pred_path)
+    df_est <- data.frame(
+      id_area = as.character(df_pred$id_area),
+      prob_est = as.numeric(df_pred$prob),
+      stringsAsFactors = FALSE
+    )
+
+    fold_data <- readRDS(file.path(fold_dir, "fold_data.rds"))
+    df_emp <- compute_cv_emp_probs(fold_data, thr_45)
+
+    df_compare <- merge(df_est, df_emp, by = "id_area", all = FALSE)
+    df_compare$error <- abs(df_compare$prob_est - df_compare$prob_emp)
+    df_compare$fold <- as.integer(ind)
+    cv_err_list[[ind]] <- df_compare
+  }
+
+  df_cfrk_err <- do.call(rbind, cv_err_list)
+  rownames(df_cfrk_err) <- NULL
+  saveRDS(df_cfrk_err, file = file.path(cv_dir, "cfrk_exc_prob45_err_all_folds.rds"))
+
+  split_folds <- split(df_cfrk_err, df_cfrk_err$fold)
+  fold_mae   <- vapply(split_folds, function(d) mean(d$error), numeric(1))
+  fold_rmse  <- vapply(split_folds, function(d) compute_rmse(d$prob_est, d$prob_emp), numeric(1))
+  fold_smape <- vapply(split_folds, function(d) mean(compute_smape(d$prob_est, d$prob_emp)), numeric(1))
+
+  fold_metrics_df <- data.frame(
+    fold      = seq_len(n_fold),
+    RMSE_p45  = unname(fold_rmse),
+    MAE_p45   = unname(fold_mae),
+    SMAPE_p45 = unname(fold_smape),
+    stringsAsFactors = FALSE
+  )
+  saveRDS(fold_metrics_df, file = file.path(cv_dir, "fold_metrics_CFRK_p45.rds"))
+
+  summary_df <- data.frame(
+    method = "CFRK",
+    mean_fold_MAE_p45   = mean(fold_mae),
+    mean_fold_RMSE_p45  = mean(fold_rmse),
+    mean_fold_SMAPE_p45 = mean(fold_smape),
+    stringsAsFactors = FALSE
+  )
+  write.csv(summary_df, file = file.path(cv_dir, "cfrk_cv_p45_summary_metrics.csv"), row.names = FALSE)
+
+  update_cv_p45_boxplot(cv_dir = cv_dir, fig_dir_supp = fig_dir_supp)
+
+  cat(sprintf(
+    "Step 05 [CFRK thr=45] CV evaluation complete: mean_MAE_p45=%.6f, mean_RMSE_p45=%.6f.\n",
+    summary_df$mean_fold_MAE_p45, summary_df$mean_fold_RMSE_p45
+  ))
+  invisible(summary_df)
+}
+
 generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
   ensure_dir(cv_dir)
   ensure_dir(fig_dir_supp)
-  tbl_dir <- file.path(cv_dir, "wilcoxon_tables")
+  tbl_dir <- file.path(dirname(fig_dir_supp), "extra", "wilcoxon_tables")
   ensure_dir(tbl_dir)
 
   model_files <- c(
@@ -141,10 +221,10 @@ generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
   }
 
   metric_specs <- list(
-    list(col = "RMSE_p",   title = "RMSE(p) - Pairwise Wilcoxon (Bonferroni)",       methods = c("Empirical", "UBK", "Frechet", "CFRK", "MQSR", "BSA-FRK"), cell_size = 2.8),
-    list(col = "RMSE_q95", title = "RMSE(q_0.95) - Pairwise Wilcoxon (Bonferroni)",  methods = c("Empirical", "Frechet", "MQSR", "BSA-FRK"),                 cell_size = 3.4),
-    list(col = "W2",       title = "Wasserstein (W2) - Pairwise Wilcoxon (Bonf.)",   methods = c("Empirical", "Frechet", "MQSR", "BSA-FRK"),                 cell_size = 3.4),
-    list(col = "CRPS",     title = "CRPS - Pairwise Wilcoxon (Bonferroni)",          methods = c("Empirical", "Frechet", "MQSR", "BSA-FRK"),                 cell_size = 3.4)
+    list(col = "RMSE_p",   title = "RMSE(p) - Pairwise Wilcoxon (Bonferroni)",       methods = c("Empirical", "UBK", "Frechet", "CFRK", "MQSR", "BSA-FRK"), cell_size = 1.95),
+    list(col = "RMSE_q95", title = "RMSE(q_0.95) - Pairwise Wilcoxon (Bonferroni)",  methods = c("Empirical", "Frechet", "MQSR", "BSA-FRK"),                 cell_size = 2.55),
+    list(col = "W2",       title = "Wasserstein (W2) - Pairwise Wilcoxon (Bonf.)",   methods = c("Empirical", "Frechet", "MQSR", "BSA-FRK"),                 cell_size = 2.55),
+    list(col = "CRPS",     title = "CRPS - Pairwise Wilcoxon (Bonferroni)",          methods = c("Empirical", "Frechet", "MQSR", "BSA-FRK"),                 cell_size = 2.55)
   )
 
   plots <- vector("list", length(metric_specs))
@@ -163,7 +243,7 @@ generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
       method_names = avail,
       title = sp$title,
       font_size_cells = sp$cell_size,
-      font_size_labels = 11
+      font_size_labels = 9.5
     )
     plots[[k]] <- res_k$plot
     df_k <- res_k$table
@@ -183,7 +263,7 @@ generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
   supp_pdf <- file.path(fig_dir_supp, "fig_supp_cv_wilcoxon_bonferroni_2x2.pdf")
   ggplot2::ggsave(
     filename = supp_pdf, plot = combined, device = "pdf",
-    width = 18, height = 14, bg = "white"
+    width = 20, height = 15, bg = "white"
   )
 
   all_tbl <- do.call(rbind, csv_parts)

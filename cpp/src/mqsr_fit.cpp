@@ -12,8 +12,7 @@ using fdapde::core::Triangulation;
 using fdapde::core::fem_order;
 using fdapde::core::laplacian;
 
-// MQSR-PDE fit on D1 (50 quantiles). Same inputs/outputs as the legacy MQSRPDE driver; the model is
-// solved exactly in station space (see mqsr_station.hpp). Optional flags: see options_from_args().
+// MQSR-PDE fit on D1 (50 quantiles) via MQSRStation. Optional CLI flags: see options_from_args().
 int main(int argc, char** argv) {
     std::cout << std::unitbuf;
     auto args = pm10_io::parse_cli_args(argc, argv);

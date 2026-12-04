@@ -6,20 +6,19 @@ evaluate_mqsr_cv <- function(cfg,
   ensure_dir(cv_dir)
   ensure_dir(fig_dir)
 
-  cp <- cfg$cv_params
-  n_fold <- cp$n_fold
+  dp <- cfg$density_params
+  n_fold <- cfg$cv_params$n_fold
   alphas <- cfg$mqsr_alphas
   h <- length(alphas)
   thr_orig <- cfg$exceedance_threshold
-  thr_scaled <- thr_orig / cfg$y_scale
+  thr_45 <- cfg$supp_exceedance_threshold
 
   mesh <- readRDS(file.path(cfg$paths$geometries, "mesh_canotto_inla/mesh.RData"))
   FEMbasis <- fdaPDE::create.FEM.basis(mesh)
   nnodes <- nrow(mesh$nodes)
 
-  eval_points_raw <- readRDS(file.path(cfg$paths$geometries, "EvalPoints_grid.rds"))
-  eval_points_scaled <- eval_points_raw
-  eval_points_scaled[, 1] <- eval_points_scaled[, 1] * cfg$lon_scale
+  eval_points_scaled <- readRDS(file.path(cfg$paths$geometries, "EvalPoints_grid.rds"))
+  eval_points_scaled[, 1L] <- eval_points_scaled[, 1L] * cfg$lon_scale
 
   df_nodes_areas <- readRDS(file.path(cfg$paths$geometries, "df_nodesEval_areas_com.rds"))
   load(file.path(cfg$paths$geometries, "sh_area_north_geocoord.RData"))
@@ -29,25 +28,8 @@ evaluate_mqsr_cv <- function(cfg,
   X_eval_full <- build_covariate_matrix(dens_eval, alt_eval)
   q <- ncol(X_eval_full)
 
-  d1_meta <- readRDS(file.path(cfg$paths$d1_trimmed, "D1_metadata.rds"))
-  df_centraline <- d1_meta$df_centraline
-  locs <- d1_meta$locs
-  n_obs_rip <- d1_meta$n_obs_rip
-  station_map <- rep(seq_along(n_obs_rip), times = n_obs_rip)
-  vec_locs_id_comuni <- map_stations_to_municipalities(locs, sh_area_north_geocoord, cfg$lon_scale)
-
-  df_centraline_crs <- if (!identical(sf::st_crs(df_centraline), sf::st_crs(sh_area_north_geocoord))) {
-    sf::st_transform(df_centraline, sf::st_crs(sh_area_north_geocoord))
-  } else {
-    df_centraline
-  }
-
-  trim_Q1_pt <- readRDS(file.path(cfg$paths$outputs_trim, "df_Q1_at_stations.rds"))
-  trim_Q1_pt$sol <- trim_Q1_pt$sol / cfg$y_scale
-  trim_Q99_pt <- readRDS(file.path(cfg$paths$outputs_trim, "df_Q99_at_stations.rds"))
-  trim_Q99_pt$sol <- trim_Q99_pt$sol / cfg$y_scale
-
   cv_err_prob_list <- vector("list", n_fold)
+  cv_err_prob45_list <- vector("list", n_fold)
   quantiles_list <- list()
   wass_err_list <- vector("list", n_fold)
   q95_rows <- vector("list", n_fold)
@@ -58,13 +40,10 @@ evaluate_mqsr_cv <- function(cfg,
     fit_fold_dir <- file.path(fit_cv_dir, paste0("fold", ind))
     ensure_dir(out_fold_dir)
 
-    idxs_test_global <- read.csv(file.path(out_fold_dir, "glob_test_idxs.csv"))$x
-    y_test_fold <- read.csv(file.path(out_fold_dir, "y_test.csv"))$x
+    fold_data <- readRDS(file.path(out_fold_dir, "fold_data.rds"))
+    id_comuni_test <- fold_data$test_ids_chr
 
-    muni_ids_test_obs <- vec_locs_id_comuni[station_map[idxs_test_global]]
-    id_comuni_test <- unique(muni_ids_test_obs)
-
-    eval_idxs_test <- which(df_nodes_areas$id_area %in% id_comuni_test)
+    eval_idxs_test <- which(as.character(df_nodes_areas$id_area) %in% id_comuni_test)
     df_nodes_areas_test <- df_nodes_areas[eval_idxs_test, , drop = FALSE]
     eval_pts_test <- eval_points_scaled[eval_idxs_test, , drop = FALSE]
     neval_test <- nrow(eval_pts_test)
@@ -84,7 +63,6 @@ evaluate_mqsr_cv <- function(cfg,
       quantiles_eval_fold[((j - 1L) * neval_test + 1L):(j * neval_test)] <- f_eval_j + as.vector(X_eval_test %*% beta_j)
     }
 
-    # Municipal average quantiles (scaled units, preserved appearance order in df_nodes_areas_test)
     unique_ids_num <- unique(df_nodes_areas_test$id_area)
     unique_ids_chr <- as.character(unique_ids_num)
     counts_area <- as.vector(table(df_nodes_areas_test$id_area)[unique_ids_chr])
@@ -96,39 +74,28 @@ evaluate_mqsr_cv <- function(cfg,
     names(areas_avg_quantiles) <- unique_ids_chr
     saveRDS(areas_avg_quantiles, file = file.path(out_fold_dir, "areas_avg_quantiles.rds"))
 
-    # Per-municipality trimming support via station intersection (trimming_quants_areal_CV = FALSE)
-    test_muni_sf <- sh_area_north_geocoord[sh_area_north_geocoord$id_area %in% id_comuni_test, ]
-    station_hits <- sf::st_intersects(test_muni_sf, df_centraline_crs)
-    trim_ids <- numeric(0)
-    trim_q1 <- numeric(0)
-    trim_q99 <- numeric(0)
-    for (k in seq_len(nrow(test_muni_sf))) {
-      st_idxs <- station_hits[[k]]
-      if (length(st_idxs) > 0L) {
-        trim_ids <- c(trim_ids, rep(test_muni_sf$id_area[k], length(st_idxs)))
-        trim_q1 <- c(trim_q1, trim_Q1_pt$sol[st_idxs])
-        trim_q99 <- c(trim_q99, trim_Q99_pt$sol[st_idxs])
-      }
-    }
-    trim_df <- data.frame(id_area = trim_ids, q1 = trim_q1, q99 = trim_q99)
-    trim_agg <- stats::aggregate(cbind(q1, q99) ~ id_area, data = trim_df, FUN = mean, na.rm = TRUE)
-    trim_agg_ids_chr <- as.character(trim_agg$id_area)
+    muni_targets <- fold_data$muni_targets
+    muni_target_ids <- as.character(muni_targets$id_area)
 
     prob_sfors <- numeric(length(unique_ids_chr))
+    prob_sfors_45 <- numeric(length(unique_ids_chr))
     for (i in seq_along(unique_ids_chr)) {
       id_i <- unique_ids_chr[i]
       quantiles_p <- areas_avg_quantiles[[id_i]] * cfg$y_scale
+      t_idx <- match(id_i, muni_target_ids)
+      if (is.na(t_idx)) {
+        stop("Missing municipal trim target for CV municipality ", id_i, " in fold ", ind)
+      }
+      start_pred <- as.numeric(muni_targets$Q1[t_idx])
+      end_pred <- as.numeric(muni_targets$Q99[t_idx])
+
       basis_i <- build_adaptive_gaussian_basis(
         quantiles_p = quantiles_p,
-        num_basis = cp$num_basis,
-        scale_sd_denom = cp$scale_sd_denom
+        num_basis = dp$num_basis,
+        scale_sd_denom = dp$scale_sd_denom,
+        support_min = start_pred,
+        support_max = end_pred
       )
-
-      t_idx <- match(id_i, trim_agg_ids_chr)
-      trim_pair <- c(trim_agg$q1[t_idx], trim_agg$q99[t_idx])
-      start_pred <- min(trim_pair) * cfg$y_scale
-      end_pred <- max(trim_pair) * cfg$y_scale
-
       res_i <- reconstruct_density_qp(
         quantiles_p = quantiles_p,
         alphas = alphas,
@@ -136,46 +103,46 @@ evaluate_mqsr_cv <- function(cfg,
         sd_basis = basis_i$sd_basis,
         start_prediction_support = start_pred,
         end_prediction_support = end_pred,
-        n_points_support = cp$n_points_support,
-        n_points_pred_support = cp$n_points_pred_support,
-        lambda_reg = cp$lambda_reg,
-        normalize_pdf = cp$normalize_pdf
+        n_points_support = dp$n_points_support,
+        n_points_pred_support = dp$n_points_pred_support,
+        lambda_reg = dp$lambda_reg,
+        normalize_pdf = dp$normalize_pdf
       )
 
       pdf_df <- data.frame(x = res_i$support_pred, pdf = res_i$dens_seq_x_pred)
       saveRDS(pdf_df, file = file.path(out_fold_dir, paste0("pdf_com_", id_i, ".rds")))
 
-      supp <- res_i$support_pred
-      if (thr_orig > max(supp)) {
-        prob_sfors[i] <- 0
-      } else if (thr_orig < min(supp)) {
-        prob_sfors[i] <- 1
-      } else {
-        cdf_thr <- stats::approx(x = supp, y = res_i$cdf_seq_x_pred, xout = thr_orig)$y
-        prob_sfors[i] <- 1 - cdf_thr
-      }
+      prob_sfors[i] <- prob_exceedance_from_density(
+        threshold = thr_orig,
+        support = res_i$support_pred,
+        cdf = res_i$cdf_seq_x_pred
+      )
+      prob_sfors_45[i] <- prob_exceedance_from_density(
+        threshold = thr_45,
+        support = res_i$support_pred,
+        cdf = res_i$cdf_seq_x_pred
+      )
     }
 
-    df_est <- data.frame(id_area = unique_ids_num, prob = prob_sfors)
-    saveRDS(df_est, file = file.path(out_fold_dir, "prob_sfor_from_dens.rds"))
+    df_est <- data.frame(id_area = unique_ids_chr, prob_est = prob_sfors, stringsAsFactors = FALSE)
+    saveRDS(data.frame(id_area = unique_ids_num, prob = prob_sfors), file = file.path(out_fold_dir, "prob_sfor_from_dens.rds"))
+    saveRDS(data.frame(id_area = unique_ids_num, prob = prob_sfors_45), file = file.path(out_fold_dir, "prob_sfor_from_dens_45.rds"))
 
-    # Exceedance probability error for this fold
-    df_test_scaled <- data.frame(val = y_test_fold, id_area = as.character(muni_ids_test_obs))
-    df_emp <- stats::aggregate(
-      val ~ id_area,
-      data = df_test_scaled,
-      FUN = function(x) sum(x > thr_scaled) / length(x)
-    )
-    colnames(df_emp) <- c("id_area", "prob_emp")
-    df_compare <- merge(df_est, df_emp, by = "id_area")
-    colnames(df_compare) <- c("id_area", "prob_est", "prob_emp")
+    df_emp <- compute_cv_emp_probs(fold_data, thr_orig)
+    df_compare <- merge(df_est, df_emp, by = "id_area", all = FALSE)
     df_compare$error <- abs(df_compare$prob_est - df_compare$prob_emp)
     df_compare$fold <- as.integer(ind)
     cv_err_prob_list[[ind]] <- df_compare
 
-    # 2-Wasserstein distance, empirical quantiles, and Q95 for this fold
-    y_test_orig <- y_test_fold * cfg$y_scale
-    muni_ids_test_chr <- as.character(muni_ids_test_obs)
+    df_est45 <- data.frame(id_area = unique_ids_chr, prob_est = prob_sfors_45, stringsAsFactors = FALSE)
+    df_emp45 <- compute_cv_emp_probs(fold_data, thr_45)
+    df_compare45 <- merge(df_est45, df_emp45, by = "id_area", all = FALSE)
+    df_compare45$error <- abs(df_compare45$prob_est - df_compare45$prob_emp)
+    df_compare45$fold <- as.integer(ind)
+    cv_err_prob45_list[[ind]] <- df_compare45
+
+    df_test <- fold_data$df_obs_test_trim
+    muni_ids_test_chr <- fold_data$muni_of_station[match(as.character(df_test$air_quality_station_nat_code), fold_data$station_codes)]
     wass_errors <- numeric(length(id_comuni_test))
     q95_est_fold <- numeric(length(id_comuni_test))
     q95_emp_fold <- numeric(length(id_comuni_test))
@@ -183,7 +150,7 @@ evaluate_mqsr_cv <- function(cfg,
     for (i in seq_along(id_comuni_test)) {
       id_i <- as.character(id_comuni_test[i])
       quantile_seq_est <- areas_avg_quantiles[[id_i]] * cfg$y_scale
-      emp_data <- y_test_orig[muni_ids_test_chr == id_i]
+      emp_data <- df_test$values_numeric[muni_ids_test_chr == id_i]
       quantile_seq_test <- stats::quantile(emp_data, probs = alphas, names = FALSE)
 
       wass_errors[i] <- compute_w2_distance(quantile_seq_est, quantile_seq_test, alphas)
@@ -218,25 +185,38 @@ evaluate_mqsr_cv <- function(cfg,
 
   df_cv_errors_prob <- do.call(rbind, cv_err_prob_list)
   rownames(df_cv_errors_prob) <- NULL
+  df_cv_errors_prob45 <- do.call(rbind, cv_err_prob45_list)
+  rownames(df_cv_errors_prob45) <- NULL
   df_all_quantiles <- do.call(rbind, quantiles_list)
   df_all_wass_errors <- do.call(rbind, wass_err_list)
   df_q95_all <- do.call(rbind, q95_rows)
 
-  saveRDS(df_cv_errors_prob,  file = file.path(cv_dir, "exc_prob_from_dens_err_all_folds.rds"))
-  saveRDS(df_all_quantiles,   file = file.path(cv_dir, "quantiles_df_all_folds.rds"))
-  saveRDS(df_all_wass_errors, file = file.path(cv_dir, "wass_errors_all_folds.rds"))
+  saveRDS(df_cv_errors_prob,   file = file.path(cv_dir, "exc_prob_from_dens_err_all_folds.rds"))
+  saveRDS(df_cv_errors_prob45, file = file.path(cv_dir, "exc_prob45_from_dens_err_all_folds.rds"))
+  saveRDS(df_all_quantiles,    file = file.path(cv_dir, "quantiles_df_all_folds.rds"))
+  saveRDS(df_all_wass_errors,  file = file.path(cv_dir, "wass_errors_all_folds.rds"))
+
+  fold_mae_p45   <- vapply(split(df_cv_errors_prob45, df_cv_errors_prob45$fold), function(d) mean(d$error), numeric(1))
+  fold_rmse_p45  <- vapply(split(df_cv_errors_prob45, df_cv_errors_prob45$fold), function(d) compute_rmse(d$prob_est, d$prob_emp), numeric(1))
+  fold_smape_p45 <- vapply(split(df_cv_errors_prob45, df_cv_errors_prob45$fold), function(d) mean(compute_smape(d$prob_est, d$prob_emp)), numeric(1))
+  saveRDS(
+    data.frame(
+      fold      = seq_len(n_fold),
+      RMSE_p45  = unname(fold_rmse_p45),
+      MAE_p45   = unname(fold_mae_p45),
+      SMAPE_p45 = unname(fold_smape_p45),
+      stringsAsFactors = FALSE
+    ),
+    file = file.path(cv_dir, "fold_metrics_MQSR_p45.rds")
+  )
 
   df_all_crps <- compute_muni_crps_from_quantiles(
     df_quantiles = df_all_quantiles,
     cv_dir = cv_dir,
-    n_fold = n_fold,
-    n_obs_rip = n_obs_rip,
-    vec_locs_id_comuni = vec_locs_id_comuni,
-    y_scale = cfg$y_scale
+    n_fold = n_fold
   )
   saveRDS(df_all_crps, file = file.path(cv_dir, "crps_errors_MQSR_all_folds.rds"))
 
-  # Summary metrics across folds
   fold_mae_p <- vapply(split(df_cv_errors_prob, df_cv_errors_prob$fold), function(d) mean(d$error), numeric(1))
   fold_rmse_p <- vapply(split(df_cv_errors_prob, df_cv_errors_prob$fold), function(d) compute_rmse(d$prob_est, d$prob_emp), numeric(1))
   fold_smape_p <- vapply(split(df_cv_errors_prob, df_cv_errors_prob$fold), function(d) mean(compute_smape(d$prob_est, d$prob_emp)), numeric(1))
@@ -258,12 +238,12 @@ evaluate_mqsr_cv <- function(cfg,
 
   summary_df <- data.frame(
     method = "MQSR",
-    mean_fold_MAE_p   = mean(fold_mae_p),
-    mean_fold_RMSE_p  = mean(fold_rmse_p),
-    mean_fold_SMAPE_p = mean(fold_smape_p),
+    mean_fold_MAE_p    = mean(fold_mae_p),
+    mean_fold_RMSE_p   = mean(fold_rmse_p),
+    mean_fold_SMAPE_p  = mean(fold_smape_p),
     mean_fold_RMSE_q95 = mean(fold_rmse_q95),
-    mean_fold_W2      = mean(fold_w2),
-    mean_fold_CRPS    = mean(fold_crps),
+    mean_fold_W2       = mean(fold_w2),
+    mean_fold_CRPS     = mean(fold_crps),
     stringsAsFactors = FALSE
   )
   write.csv(summary_df, file = file.path(cv_dir, "mqsr_cv_summary_metrics.csv"), row.names = FALSE)
@@ -281,16 +261,16 @@ evaluate_mqsr_cv <- function(cfg,
   plot_data_list <- list()
   for (ind in seq_len(n_fold)) {
     fold_dir <- file.path(cv_dir, paste0("fold", ind))
-    idxs_test_global <- read.csv(file.path(fold_dir, "glob_test_idxs.csv"))$x
-    muni_ids_test_obs <- as.character(vec_locs_id_comuni[station_map[idxs_test_global]])
-    ids_in_fold <- intersect(target_ids, unique(muni_ids_test_obs))
+    fold_data <- readRDS(file.path(fold_dir, "fold_data.rds"))
+    ids_in_fold <- intersect(target_ids, fold_data$test_ids_chr)
 
     if (length(ids_in_fold) > 0L) {
-      y_test_orig <- read.csv(file.path(fold_dir, "y_test.csv"))$x * cfg$y_scale
+      df_test <- fold_data$df_obs_test_trim
+      muni_ids_test_obs <- fold_data$muni_of_station[match(as.character(df_test$air_quality_station_nat_code), fold_data$station_codes)]
       for (id_i in ids_in_fold) {
         name_com <- as.character(target_rows$COMUNE[match(id_i, target_ids)])
         pdf_df <- readRDS(file.path(fold_dir, paste0("pdf_com_", id_i, ".rds")))
-        emp_data <- y_test_orig[muni_ids_test_obs == id_i]
+        emp_data <- df_test$values_numeric[muni_ids_test_obs == id_i]
         plot_data_list[[name_com]] <- list(name = name_com, emp_data = emp_data, pdf_df = pdf_df)
       }
     }
@@ -308,4 +288,94 @@ evaluate_mqsr_cv <- function(cfg,
     summary_df$mean_fold_RMSE_p, summary_df$mean_fold_RMSE_q95
   ))
   invisible(summary_df)
+}
+
+evaluate_mqsr_cv_p45 <- function(cfg,
+                                 cv_dir = cfg$paths$outputs_cv_s30,
+                                 fig_dir_supp = cfg$paths$paper_figures_supp) {
+  cat("=== Step 05 [MQSR thr=45]: Evaluating 30-fold CV exceedance probability (p_2) ===\n")
+  ensure_dir(cv_dir)
+  ensure_dir(fig_dir_supp)
+
+  dp <- cfg$density_params
+  n_fold <- cfg$cv_params$n_fold
+  alphas <- cfg$mqsr_alphas
+  thr_45 <- cfg$supp_exceedance_threshold
+
+  cv_err_prob45_list <- vector("list", n_fold)
+  for (ind in seq_len(n_fold)) {
+    fold_dir <- file.path(cv_dir, paste0("fold", ind))
+    fold_data <- readRDS(file.path(fold_dir, "fold_data.rds"))
+    areas_avg_quantiles <- readRDS(file.path(fold_dir, "areas_avg_quantiles.rds"))
+    unique_ids_chr <- names(areas_avg_quantiles)
+    unique_ids_num <- as.numeric(unique_ids_chr)
+    muni_targets <- fold_data$muni_targets
+    muni_target_ids <- as.character(muni_targets$id_area)
+
+    prob_sfors_45 <- numeric(length(unique_ids_chr))
+    for (i in seq_along(unique_ids_chr)) {
+      id_i <- unique_ids_chr[i]
+      quantiles_p <- areas_avg_quantiles[[id_i]] * cfg$y_scale
+      t_idx <- match(id_i, muni_target_ids)
+      start_pred <- as.numeric(muni_targets$Q1[t_idx])
+      end_pred <- as.numeric(muni_targets$Q99[t_idx])
+
+      basis_i <- build_adaptive_gaussian_basis(
+        quantiles_p = quantiles_p,
+        num_basis = dp$num_basis,
+        scale_sd_denom = dp$scale_sd_denom,
+        support_min = start_pred,
+        support_max = end_pred
+      )
+      res_i <- reconstruct_density_qp(
+        quantiles_p = quantiles_p,
+        alphas = alphas,
+        mean_basis = basis_i$mean_basis,
+        sd_basis = basis_i$sd_basis,
+        start_prediction_support = start_pred,
+        end_prediction_support = end_pred,
+        n_points_support = dp$n_points_support,
+        n_points_pred_support = dp$n_points_pred_support,
+        lambda_reg = dp$lambda_reg,
+        normalize_pdf = dp$normalize_pdf
+      )
+      prob_sfors_45[i] <- prob_exceedance_from_density(
+        threshold = thr_45,
+        support = res_i$support_pred,
+        cdf = res_i$cdf_seq_x_pred
+      )
+    }
+
+    df_est45 <- data.frame(id_area = unique_ids_chr, prob_est = prob_sfors_45, stringsAsFactors = FALSE)
+    saveRDS(data.frame(id_area = unique_ids_num, prob = prob_sfors_45), file = file.path(fold_dir, "prob_sfor_from_dens_45.rds"))
+
+    df_emp45 <- compute_cv_emp_probs(fold_data, thr_45)
+    df_compare45 <- merge(df_est45, df_emp45, by = "id_area", all = FALSE)
+    df_compare45$error <- abs(df_compare45$prob_est - df_compare45$prob_emp)
+    df_compare45$fold <- as.integer(ind)
+    cv_err_prob45_list[[ind]] <- df_compare45
+  }
+
+  df_err45 <- do.call(rbind, cv_err_prob45_list)
+  rownames(df_err45) <- NULL
+  saveRDS(df_err45, file = file.path(cv_dir, "exc_prob45_from_dens_err_all_folds.rds"))
+
+  split_f <- split(df_err45, df_err45$fold)
+  fold_metrics_df <- data.frame(
+    fold      = seq_len(n_fold),
+    RMSE_p45  = unname(vapply(split_f, function(d) compute_rmse(d$prob_est, d$prob_emp), numeric(1))),
+    MAE_p45   = unname(vapply(split_f, function(d) mean(d$error), numeric(1))),
+    SMAPE_p45 = unname(vapply(split_f, function(d) mean(compute_smape(d$prob_est, d$prob_emp)), numeric(1))),
+    stringsAsFactors = FALSE
+  )
+  saveRDS(fold_metrics_df, file = file.path(cv_dir, "fold_metrics_MQSR_p45.rds"))
+  if (exists("update_cv_p45_boxplot", mode = "function")) {
+    update_cv_p45_boxplot(cv_dir = cv_dir, fig_dir_supp = fig_dir_supp)
+  }
+
+  cat(sprintf(
+    "Step 05 [MQSR thr=45] CV evaluation complete: mean_RMSE_p45=%.6f (SD=%.6f).\n",
+    mean(fold_metrics_df$RMSE_p45), stats::sd(fold_metrics_df$RMSE_p45)
+  ))
+  invisible(fold_metrics_df)
 }

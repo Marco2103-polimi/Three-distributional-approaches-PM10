@@ -6,7 +6,7 @@ load_cached_mqsr_summary <- function(cfg) {
   p_days_45 <- file.path(mqsr_dir, paste0("df_exceedance_", cfg$supp_exceedance_days_limit, "days_", cfg$supp_exceedance_threshold, ".rds"))
   p_q95     <- file.path(mqsr_dir, "Q_95_areal.rds")
   p_who     <- file.path(mqsr_dir, "df_who_short.rds")
-  p_show    <- file.path(mqsr_dir, "pdfs_imperia_ravenna_montichiari.rds")
+  p_show    <- file.path(mqsr_dir, "pdfs_imperia_parma_montichiari.rds")
   if (!file.exists(p_exc_50) || !file.exists(p_days_50)) {
     return(NULL)
   }

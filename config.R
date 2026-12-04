@@ -24,6 +24,7 @@ get_project_config <- function(project_root = NULL) {
       paper_figures      = file.path(project_root, "outputs/paper_figures"),
       paper_figures_main = file.path(project_root, "outputs/paper_figures/main"),
       paper_figures_supp = file.path(project_root, "outputs/paper_figures/supplementary"),
+      paper_figures_extra = file.path(project_root, "outputs/paper_figures/extra"),
       outputs_cv         = file.path(project_root, "outputs/cv"),
       outputs_cv_s30     = file.path(project_root, "outputs/cv/s-30-CV"),
       outputs_boot       = file.path(project_root, "outputs/bootstrap"),
@@ -45,8 +46,8 @@ get_project_config <- function(project_root = NULL) {
       fit_bsa_frk        = TRUE,
       results_evaluation = TRUE,
       cv_analysis        = TRUE,
-      bootstrap_setup    = FALSE,
-      bootstrap_fit      = FALSE
+      bootstrap_setup    = TRUE,
+      bootstrap_fit      = TRUE
     ),
     lon_scale = 5 / 7,
     y_scale = 10,
@@ -59,15 +60,16 @@ get_project_config <- function(project_root = NULL) {
     target_quantile = 0.95,
     who_target_quantile = 0.99,
     density_params = list(
-      num_basis = 10L,
-      scale_sd_denom = 8,
-      lambda_reg = 0.1,
+      num_basis = 50L,
+      scale_sd_denom = 12,
+      lambda_reg = 5.0,
       n_points_support = 500L,
-      n_points_pred_support = 500L
+      n_points_pred_support = 500L,
+      normalize_pdf = TRUE
     ),
     showcase_municipalities = list(
       Imperia     = list(id = "8031",  coords = c(8.039517, 43.889686), color = "#339933"),
-      Ravenna     = list(id = "39014", coords = c(12.19660, 44.41570),  color = "#ebdb34"),
+      Parma       = list(id = "34027", coords = c(10.32700, 44.79400),  color = "#ebdb34"),
       Montichiari = list(id = "17113", coords = c(10.39799, 45.41317),  color = "darkred")
     ),
     cv_workers = 15L,
@@ -77,10 +79,10 @@ get_project_config <- function(project_root = NULL) {
       seed = 123L,
       num_basis = 50L,
       scale_sd_denom = 12,
-      lambda_reg = 0.050,
+      lambda_reg = 5.0,
       n_points_support = 500L,
       n_points_pred_support = 500L,
-      normalize_pdf = FALSE
+      normalize_pdf = TRUE
     ),
     cv_showcase_municipalities = c("Milano", "Sondrio"),
     boot_params = list(
@@ -89,9 +91,10 @@ get_project_config <- function(project_root = NULL) {
       seed = 123L
     ),
     extra_steps = list(
-      trimming_cv_bias   = FALSE,
-      outlier_readdition = FALSE,
-      competitors        = FALSE
+      trimming_cv_bias      = FALSE,
+      outlier_readdition    = FALSE,
+      competitors           = FALSE,
+      cv_empirical_coverage = FALSE
     ),
     extra_params = list(
       alpha_sig = 0.05

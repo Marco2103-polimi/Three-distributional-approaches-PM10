@@ -90,7 +90,7 @@ run_bsa_frk_fit <- function(cfg) {
   saveRDS(summ$df_exc_days_45, file = file.path(out_dir, paste0("df_exceedance_", cfg$supp_exceedance_days_limit, "days_", cfg$supp_exceedance_threshold, ".rds")))
   saveRDS(summ$df_q95,         file = file.path(out_dir, "Q_95_areal.rds"))
   saveRDS(summ$df_who_short,   file = file.path(out_dir, "df_who_short.rds"))
-  saveRDS(summ$pdfs_showcase,  file = file.path(out_dir, "pdfs_imperia_ravenna_montichiari.rds"))
+  saveRDS(summ$pdfs_showcase,  file = file.path(out_dir, "pdfs_imperia_parma_montichiari.rds"))
 
   elapsed <- proc.time()[[3L]] - t0
   cat(sprintf(

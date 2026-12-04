@@ -67,31 +67,31 @@ plot_mqsr_crossing_maps <- function(sh_area,
 
 reconstruct_local_trimmed_densities <- function(target_specs,
                                                 area_avg,
-                                                eval_points_scaled,
-                                                Q1_eval_orig,
-                                                Q99_eval_orig,
+                                                muni_targets,
                                                 cfg) {
   dp <- cfg$density_params
   alphas <- cfg$mqsr_alphas
+  target_ids <- as.character(muni_targets$id_area)
   out <- list()
 
   for (nm in names(target_specs)) {
     spec <- target_specs[[nm]]
     id_str <- as.character(spec$id)
-    target_lon <- if (isTRUE(cfg$lon_scale == 5 / 7)) spec$coords[1] * 5 / 7 else spec$coords[1] * cfg$lon_scale
-    target_pt <- c(target_lon, spec$coords[2])
-    dists_sq <- (eval_points_scaled[, 1] - target_pt[1])^2 + (eval_points_scaled[, 2] - target_pt[2])^2
-    closest_idx <- which.min(dists_sq)
+    t_idx <- match(id_str, target_ids)
+    if (is.na(t_idx)) {
+      stop("Missing municipal trimming target for showcase municipality ", nm, " (id_area=", id_str, ").")
+    }
 
-    q1_trim <- as.numeric(Q1_eval_orig[closest_idx])
-    q99_trim <- as.numeric(Q99_eval_orig[closest_idx])
+    q1_trim <- as.numeric(muni_targets$Q1[t_idx])
+    q99_trim <- as.numeric(muni_targets$Q99[t_idx])
     quantiles_p <- area_avg[[id_str]] * cfg$y_scale
 
-    basis <- build_gaussian_basis(
-      support_min = q1_trim,
-      support_max = q99_trim,
+    basis <- build_adaptive_gaussian_basis(
+      quantiles_p = quantiles_p,
       num_basis = dp$num_basis,
-      scale_sd_denom = dp$scale_sd_denom
+      scale_sd_denom = dp$scale_sd_denom,
+      support_min = q1_trim,
+      support_max = q99_trim
     )
     res <- reconstruct_density_qp(
       quantiles_p = quantiles_p,
@@ -103,7 +103,7 @@ reconstruct_local_trimmed_densities <- function(target_specs,
       n_points_support = dp$n_points_support,
       n_points_pred_support = dp$n_points_pred_support,
       lambda_reg = dp$lambda_reg,
-      normalize_pdf = TRUE
+      normalize_pdf = dp$normalize_pdf
     )
     out[[nm]] <- list(
       id_area = id_str,
@@ -126,6 +126,9 @@ evaluate_mqsr_results <- function(cfg,
   ensure_dir(out_dir)
   ensure_dir(fig_dir_main)
   ensure_dir(fig_dir_supp)
+  if (!exists("compute_municipal_trim_targets", mode = "function")) {
+    source(file.path(cfg$project_root, "R/models/bsa_frk/bsa_frk_core.R"))
+  }
 
   alphas <- cfg$mqsr_alphas
   h <- length(alphas)
@@ -176,11 +179,58 @@ evaluate_mqsr_results <- function(cfg,
   names(area_avg) <- unique_ids
   saveRDS(area_avg, file = file.path(out_dir, "area_avg.rds"))
 
-  # 3. Exceedance probability > 50 ug/m^3 at municipal level
-  thr_scaled <- cfg$exceedance_threshold / cfg$y_scale
-  exc_probs <- vapply(unique_ids, function(id) {
-    prob_sforamento_at_point(threshold = thr_scaled, quantiles_at_point = area_avg[[id]], alphas = alphas)
-  }, numeric(1))
+  # 3. Municipal QP density reconstruction on [Q1_muni, Q99_muni] & exceedance probabilities (50 and 45 ug/m^3)
+  muni_targets <- compute_municipal_trim_targets(cfg)
+  muni_target_ids <- as.character(muni_targets$id_area)
+  muni_idx <- match(unique_ids, muni_target_ids)
+  if (anyNA(muni_idx)) {
+    stop("Missing municipal trim targets for ", sum(is.na(muni_idx)), " municipalities.")
+  }
+
+  area_avg_orig <- lapply(area_avg, function(v) v * cfg$y_scale)
+  pdfs_comuni <- vector("list", length(unique_ids))
+  names(pdfs_comuni) <- unique_ids
+  exc_probs <- numeric(length(unique_ids))
+  supp_exc_probs <- numeric(length(unique_ids))
+
+  for (i in seq_along(unique_ids)) {
+    id_i <- unique_ids[i]
+    t_i <- muni_idx[i]
+    q1_i <- as.numeric(muni_targets$Q1[t_i])
+    q99_i <- as.numeric(muni_targets$Q99[t_i])
+    q_p <- area_avg_orig[[id_i]]
+    basis_i <- build_adaptive_gaussian_basis(
+      quantiles_p = q_p,
+      num_basis = dp$num_basis,
+      scale_sd_denom = dp$scale_sd_denom,
+      support_min = q1_i,
+      support_max = q99_i
+    )
+    res_i <- reconstruct_density_qp(
+      quantiles_p = q_p,
+      alphas = alphas,
+      mean_basis = basis_i$mean_basis,
+      sd_basis = basis_i$sd_basis,
+      start_prediction_support = q1_i,
+      end_prediction_support = q99_i,
+      n_points_support = dp$n_points_support,
+      n_points_pred_support = dp$n_points_pred_support,
+      lambda_reg = dp$lambda_reg,
+      normalize_pdf = dp$normalize_pdf
+    )
+    pdfs_comuni[[id_i]] <- data.frame(x = res_i$support_pred, pdf = res_i$dens_seq_x_pred)
+    exc_probs[i] <- prob_exceedance_from_density(
+      threshold = cfg$exceedance_threshold,
+      support = res_i$support_pred,
+      cdf = res_i$cdf_seq_x_pred
+    )
+    supp_exc_probs[i] <- prob_exceedance_from_density(
+      threshold = cfg$supp_exceedance_threshold,
+      support = res_i$support_pred,
+      cdf = res_i$cdf_seq_x_pred
+    )
+  }
+
   df_exc_prob <- data.frame(
     id_area = as.numeric(unique_ids),
     z = unname(exc_probs),
@@ -208,59 +258,20 @@ evaluate_mqsr_results <- function(cfg,
   )
   saveRDS(df_q95, file = file.path(out_dir, "Q_95_areal.rds"))
 
-  # 6. Full-region reconstructed PDFs for all 4,380 municipalities on common support
-  area_avg_orig <- lapply(area_avg, function(v) v * cfg$y_scale)
-  area_avg_vals <- unlist(area_avg_orig, use.names = FALSE)
-  start_pred_common <- max(0, min(area_avg_vals, na.rm = TRUE))
-  end_pred_common   <- max(area_avg_vals, na.rm = TRUE)
-  support_pred_common <- seq(start_pred_common, end_pred_common, length.out = dp$n_points_pred_support)
-
-  pdfs_comuni <- vector("list", length(unique_ids))
-  names(pdfs_comuni) <- unique_ids
-  for (i in seq_along(unique_ids)) {
-    id_i <- unique_ids[i]
-    q_p <- area_avg_orig[[id_i]]
-    basis_i <- build_gaussian_basis(
-      support_min = min(q_p, na.rm = TRUE),
-      support_max = max(q_p, na.rm = TRUE),
-      num_basis = dp$num_basis,
-      scale_sd_denom = dp$scale_sd_denom
-    )
-    res_i <- reconstruct_density_qp(
-      quantiles_p = q_p,
-      alphas = alphas,
-      mean_basis = basis_i$mean_basis,
-      sd_basis = basis_i$sd_basis,
-      start_prediction_support = start_pred_common,
-      end_prediction_support = end_pred_common,
-      n_points_support = dp$n_points_support,
-      n_points_pred_support = dp$n_points_pred_support,
-      lambda_reg = dp$lambda_reg,
-      normalize_pdf = TRUE
-    )
-    pdfs_comuni[[id_i]] <- res_i$dens_seq_x_pred
-  }
-  pdfs_comuni_out <- list(support = support_pred_common, densities = pdfs_comuni)
+  # 6. Save full-region reconstructed PDFs
+  pdfs_comuni_out <- list(densities = pdfs_comuni, muni_targets = muni_targets)
   saveRDS(pdfs_comuni_out, file = file.path(out_dir, "pdfs_comuni.rds"))
 
-  # 7. Imperia, Ravenna, Montichiari local-support normalized densities [Q1_trim, Q99_trim]
-  Q1_eval <- readRDS(file.path(cfg$paths$outputs_trim, "Q_1.rds"))
-  Q99_eval <- readRDS(file.path(cfg$paths$outputs_trim, "Q_99.rds"))
+  # 7. Imperia, Parma, Montichiari local-support normalized densities [Q1_muni, Q99_muni]
   pdfs_showcase <- reconstruct_local_trimmed_densities(
     target_specs = cfg$showcase_municipalities,
     area_avg = area_avg,
-    eval_points_scaled = eval_points_scaled,
-    Q1_eval_orig = Q1_eval,
-    Q99_eval_orig = Q99_eval,
+    muni_targets = muni_targets,
     cfg = cfg
   )
-  saveRDS(pdfs_showcase, file = file.path(out_dir, "pdfs_imperia_ravenna_montichiari.rds"))
+  saveRDS(pdfs_showcase, file = file.path(out_dir, "pdfs_imperia_parma_montichiari.rds"))
 
   # 8. Supplementary metrics (45 ug/m^3 / 18 days and WHO short-term Q99 classification)
-  supp_thr_scaled <- cfg$supp_exceedance_threshold / cfg$y_scale
-  supp_exc_probs <- vapply(unique_ids, function(id) {
-    prob_sforamento_at_point(threshold = supp_thr_scaled, quantiles_at_point = area_avg[[id]], alphas = alphas)
-  }, numeric(1))
   df_exc_prob_45 <- data.frame(
     id_area = as.numeric(unique_ids),
     z = unname(supp_exc_probs),
@@ -301,12 +312,6 @@ evaluate_mqsr_results <- function(cfg,
   saveRDS(df_who_short, file = file.path(out_dir, "df_who_short.rds"))
 
   # 9. Generate main paper figures
-  plot_exceedance_prob_map(
-    sh_area = sh_area_north_geocoord,
-    df_exc_prob = df_exc_prob,
-    out_path = file.path(fig_dir_main, "fig_exc_prob_grid.pdf"),
-    threshold = cfg$exceedance_threshold
-  )
   plot_exceedance_days_map(
     sh_area = sh_area_north_geocoord,
     df_exc_days = df_exc_days,
@@ -321,7 +326,7 @@ evaluate_mqsr_results <- function(cfg,
   )
   plot_showcase_densities(
     densities_list = pdfs_showcase,
-    out_path = file.path(fig_dir_main, "fig_densities_imperia_ravenna_montichiari.pdf")
+    out_path = file.path(fig_dir_main, "fig_densities_imperia_parma_montichiari.pdf")
   )
 
   # 10. Generate supplementary figures
