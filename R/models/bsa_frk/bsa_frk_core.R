@@ -129,6 +129,33 @@ compute_municipal_trim_targets <- function(cfg) {
   df_out
 }
 
+# Municipal mean of BAU-level FRK predictions.
+# Equivalent to FRK::predict(sre_fit, newdata = <municipal polygons>)$mu: FRK's
+# C_P matrix gives each polygon the equally weighted average of the BAUs whose
+# centroid falls inside it. Doing it here avoids FRK's polygon path, which (i)
+# for municipalities containing no BAU centroid leaves an empty C_P row, so
+# C_P / rowSums(C_P) turns a ~4400 x 47000 sparse matrix dense (several GB), and
+# (ii) computes polygon variances that are not used. Municipalities with no BAU
+# centroid get NA, imputed afterwards exactly as before.
+bsa_frk_bau_to_comuni_mean <- function(pred_baus, comuni_utm) {
+  bau_pts <- sf::st_as_sf(
+    as.data.frame(sp::coordinates(pred_baus)),
+    coords = c(1L, 2L),
+    crs = sf::st_crs(comuni_utm)
+  )
+  hits <- sf::st_intersects(comuni_utm, bau_pts)
+  n_in <- lengths(hits)
+  w_avg <- Matrix::sparseMatrix(
+    i = rep(seq_along(hits), n_in),
+    j = unlist(hits, use.names = FALSE),
+    x = rep(1 / n_in, n_in),
+    dims = c(length(hits), length(pred_baus))
+  )
+  mu <- as.numeric(w_avg %*% pred_baus$mu)
+  mu[n_in == 0L] <- NA_real_
+  mu
+}
+
 fit_predict_bsa_frk_scores <- function(stations_sp,
                                        baus_sp,
                                        comuni_utm,
@@ -153,7 +180,6 @@ fit_predict_bsa_frk_scores <- function(stations_sp,
   cat(sprintf("[BSA-FRK nres=%d] Basis count = %d | fitting %d scores on %d workers...\n",
               nres, n_basis, bp$nharm, min(as.integer(n_workers), bp$nharm)))
 
-  comuni_sp <- methods::as(sf::st_geometry(comuni_utm), "Spatial")
   eff_workers <- min(as.integer(n_workers), bp$nharm)
 
   cl <- parallel::makePSOCKcluster(eff_workers)
@@ -170,7 +196,7 @@ fit_predict_bsa_frk_scores <- function(stations_sp,
     TRUE
   })
 
-  fit_one_score <- function(l_idx, st_sp, bs_sp, bas_obj, com_sp, k_type_arg) {
+  fit_one_score <- function(l_idx, st_sp, bs_sp, bas_obj, com_utm, k_type_arg, bau_to_comuni) {
     t_s <- proc.time()[[3L]]
     fml <- stats::as.formula(sprintf("score%d ~ altitude_trans + densPOP21_trans", l_idx))
     sre_obj <- FRK::SRE(
@@ -183,16 +209,18 @@ fit_predict_bsa_frk_scores <- function(stations_sp,
       K_type = k_type_arg
     )
     sre_fit <- FRK::SRE.fit(object = sre_obj, method = "EM")
-    pred_sp <- FRK::predict(sre_fit, newdata = com_sp, percentiles = NULL)
+    pred_baus <- FRK::predict(sre_fit, percentiles = NULL)
+    mu_com <- bau_to_comuni(pred_baus, com_utm)
     elapsed_s <- proc.time()[[3L]] - t_s
     list(
       score_idx = l_idx,
-      mu = as.numeric(pred_sp$mu),
-      sd = as.numeric(pred_sp$sd),
+      mu = mu_com,
       elapsed = elapsed_s
     )
   }
 
+  # The aggregation helper is passed as an argument because PSOCK workers do not
+  # see functions sourced into the master's global environment.
   score_results <- parallel::parLapply(
     cl,
     seq_len(bp$nharm),
@@ -200,8 +228,9 @@ fit_predict_bsa_frk_scores <- function(stations_sp,
     st_sp = stations_sp,
     bs_sp = baus_sp,
     bas_obj = basis_obj,
-    com_sp = comuni_sp,
-    k_type_arg = bp$k_type
+    com_utm = comuni_utm,
+    k_type_arg = bp$k_type,
+    bau_to_comuni = bsa_frk_bau_to_comuni_mean
   )
 
   score_mat <- do.call(cbind, lapply(score_results, function(r) r$mu))
@@ -403,12 +432,11 @@ fit_predict_bsa_frk_scores_serial <- function(stations_sp,
   FRK::opts_FRK$set("progress", FALSE)
   FRK::opts_FRK$set("verbose", FALSE)
 
-  target_sp <- methods::as(sf::st_geometry(target_comuni_utm), "Spatial")
   n_target <- nrow(target_comuni_utm)
   score_mat <- matrix(NA_real_, nrow = n_target, ncol = bp$nharm)
   colnames(score_mat) <- paste0("score", seq_len(bp$nharm), ".pred")
   score_times <- numeric(bp$nharm)
-  sre_fits <- vector("list", bp$nharm)
+  pred_baus_list <- vector("list", bp$nharm)
 
   for (l_idx in seq_len(bp$nharm)) {
     t_s <- proc.time()[[3L]]
@@ -423,9 +451,8 @@ fit_predict_bsa_frk_scores_serial <- function(stations_sp,
       K_type = bp$k_type
     )
     sre_fit <- FRK::SRE.fit(object = sre_obj, method = "EM")
-    pred_sp <- FRK::predict(sre_fit, newdata = target_sp, percentiles = NULL)
-    score_mat[, l_idx] <- as.numeric(pred_sp$mu)
-    sre_fits[[l_idx]] <- sre_fit
+    pred_baus_list[[l_idx]] <- FRK::predict(sre_fit, percentiles = NULL)
+    score_mat[, l_idx] <- bsa_frk_bau_to_comuni_mean(pred_baus_list[[l_idx]], target_comuni_utm)
     score_times[l_idx] <- proc.time()[[3L]] - t_s
   }
 
@@ -445,10 +472,9 @@ fit_predict_bsa_frk_scores_serial <- function(stations_sp,
         sf::st_geometry(target_comuni_utm)[na_rows],
         sf::st_geometry(cand_comuni)
       )
-      nn_sp <- methods::as(sf::st_geometry(cand_comuni)[idx_nn], "Spatial")
+      nn_comuni <- cand_comuni[idx_nn, , drop = FALSE]
       for (l_idx in seq_len(bp$nharm)) {
-        nn_pred <- FRK::predict(sre_fits[[l_idx]], newdata = nn_sp, percentiles = NULL)
-        score_mat[na_rows, l_idx] <- as.numeric(nn_pred$mu)
+        score_mat[na_rows, l_idx] <- bsa_frk_bau_to_comuni_mean(pred_baus_list[[l_idx]], nn_comuni)
       }
     }
   }
