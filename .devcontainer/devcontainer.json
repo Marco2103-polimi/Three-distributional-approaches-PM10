@@ -1,0 +1,23 @@
+{
+    "name": "3 methods paper - Repro",
+    "image": "ghcr.io/rocker-org/devcontainer/geospatial:4.6",
+    "features": {
+        "ghcr.io/rocker-org/devcontainer-features/apt-packages:1": {
+            "packages": "xdg-utils,cmake,libeigen3-dev,g++"
+        },
+        "ghcr.io/rocker-org/devcontainer-features/r-packages:2": {
+            "packages": "lintr,janitor,exactextractr,magick,fda,patchwork,robCompositions,ggspatial,fda.usc,FRK,qs2,knitr,here,targets,tarchetypes,visNetwork,quarto,remotes,fdaPDE,quadprog,spatialsample,ecostats,scoringRules,roahd,fdaPOIFD,data.table,patchwork,viridis,colorspace,gridExtra,scales,coin"
+        }, 
+        "ghcr.io/rocker-org/devcontainer-features/quarto-cli:1": {}
+    },
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "bierner.github-markdown-preview"
+            ]
+        }, 
+        "codespaces": {
+            "openFiles": ["README.md"]
+        }
+    }
+}
