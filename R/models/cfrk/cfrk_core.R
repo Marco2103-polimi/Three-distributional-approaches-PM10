@@ -95,7 +95,11 @@ cfrk_interp_pop_on_baus <- function(grid_baus1, eval_points_raw, dens_eval, crs_
     cov_pop[idx_na] <- pts_sf$density[nearest_idx]
   }
 
-  sqrt(pmax(cov_pop, 0))
+  if (exists("transform_density", mode = "function")) {
+    transform_density(pmax(cov_pop, 0))
+  } else {
+    sqrt(pmax(cov_pop, 0)) / 100
+  }
 }
 
 cfrk_interp_elev_on_baus <- function(grid_baus1, eudem_tif_path, crs_epsg = 32632L) {
@@ -105,7 +109,7 @@ cfrk_interp_elev_on_baus <- function(grid_baus1, eudem_tif_path, crs_epsg = 3263
 
   r_orig <- terra::rast(eudem_tif_path)
   r_res <- terra::aggregate(r_orig, fact = 4, fun = mean)
-  r_trans <- terra::app(r_res, fun = function(x) suppressWarnings(log(1 + (10 + x) / 300)))
+  r_trans <- terra::app(r_res, fun = function(x) suppressWarnings(log10(1 + (10 + x) / 300)))
 
   bau_coords <- sp::coordinates(grid_baus1)
   grid_sf <- sf::st_as_sf(
@@ -125,10 +129,26 @@ cfrk_interp_elev_on_baus <- function(grid_baus1, eudem_tif_path, crs_epsg = 3263
   as.numeric(terra::extract(r_filled, bau_coords)[, 1L])
 }
 
-prepare_cfrk_baus_and_basis <- function(cfg, force_rebuild = FALSE) {
+prepare_cfrk_baus_and_basis <- function(cfg, force_rebuild = NULL) {
   baus_rds <- cfg$paths$cfrk_baus_rds
-  if (!force_rebuild && file.exists(baus_rds)) {
+  rebuilt_paths <- getOption("grins.cfrk_baus_rebuilt", character(0))
+  if (is.null(force_rebuild)) {
+    force_rebuild <- !isTRUE(cfg$use_cache) && !(baus_rds %in% rebuilt_paths)
+  }
+
+  if (!isTRUE(force_rebuild) && file.exists(baus_rds)) {
     return(readRDS(baus_rds))
+  }
+
+  if (!file.exists(cfg$paths$cfrk_eudem_tif)) {
+    if (file.exists(baus_rds)) {
+      message(sprintf(
+        "[CFRK] EU-DEM raster not found at %s; loading pre-built BAUs from %s.",
+        cfg$paths$cfrk_eudem_tif, baus_rds
+      ))
+      return(readRDS(baus_rds))
+    }
+    stop("Required EU-DEM raster for building CFRK BAUs not found: ", cfg$paths$cfrk_eudem_tif)
   }
 
   cp <- cfg$cfrk_params
@@ -173,6 +193,7 @@ prepare_cfrk_baus_and_basis <- function(cfg, force_rebuild = FALSE) {
   )
   ensure_dir(dirname(baus_rds))
   saveRDS(baus_obj, file = baus_rds, compress = "xz")
+  options(grins.cfrk_baus_rebuilt = unique(c(rebuilt_paths, baus_rds)))
   cat(sprintf(
     "[CFRK] Saved BAUs (%d cells) and basis (%d functions) to %s\n",
     nrow(sp::coordinates(grid_baus)), attributes(basis)$n, baus_rds

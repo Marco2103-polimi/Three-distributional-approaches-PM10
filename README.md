@@ -4,8 +4,8 @@ Reproducible R and C++ pipeline for daily PM10 concentration modeling across Nor
 
 ## Repository Contents
 
-- `run_pipeline.R` — Main orchestrator for Steps 01–06 (data preparation → full-domain quantile trimming → full model fits & figures → nested-trimming spatial CV → moving-block bootstrap UQ & figures).
-- `config.R` — Centralized paths, model hyperparameters (including unified MQSR QP density reconstruction parameters `density_params`/`cv_params`: 50 adaptive Gaussian bases on municipal `[Q1, Q99]`, `scale_sd_denom = 12`, `lambda_reg = 5.0`, `normalize_pdf = TRUE`), and `run_steps` flags (`cpp_mode`, `cv_workers`).
+- `run_pipeline.R` — Main orchestrator for Steps 01–06 of the three core models (**MQSR**, **CFRK**, **BSA-FRK**): data preparation → full-domain quantile trimming → full model fits & figures → nested-trimming spatial CV → moving-block bootstrap UQ & figures.
+- `config.R` — Centralized paths, model hyperparameters (including unified MQSR QP density reconstruction parameters `density_params`/`cv_params`: 50 adaptive Gaussian bases on municipal `[Q1, Q99]`, `scale_sd_denom = 12`, `lambda_reg = 5.0`, `normalize_pdf = TRUE`), `use_cache` (default `FALSE` so every run recomputes from scratch), and `run_steps` flags (`cpp_mode`, `cv_workers`).
 - `data/`
   - `D0_raw/` — Original station geometries (`.gpkg`) and daily measurements (`.csv`).
   - `covariates/` — Station/grid covariates (`density`, `altitude`) and pre-extracted 1600 m CFRK/BSA-FRK BAU grid (`cfrk_grid_baus_1600m.rds`).
@@ -32,13 +32,13 @@ Reproducible R and C++ pipeline for daily PM10 concentration modeling across Nor
    ```bash
    Rscript run_pipeline.R
    ```
-   - By default, all flags under `run_steps` in `config.R` are `TRUE`, regenerating `data/D1_trimmed/`, all numerical `.rds`/`.csv` outputs under `outputs/`, and all paper figures under `outputs/paper_figures/`.
+   - By default, `use_cache = FALSE` and all flags under `run_steps` in `config.R` are `TRUE`, regenerating `data/D1_trimmed/`, all numerical `.rds`/`.csv` outputs under `outputs/`, and all model figures/tables under `outputs/paper_figures/` for **MQSR**, **CFRK**, and **BSA-FRK**. Set `use_cache = TRUE` in `config.R` only when resuming an interrupted run from existing intermediate artifacts (CFRK BAUs, CV trimming, and bootstrap replicates).
+   - Notice that `prepare_cfrk_baus_and_basis()` also respects `use_cache`: when `use_cache = FALSE`, it rebuilds the 1600 m BAU grid if the external EU-DEM raster (`cfg$paths$cfrk_eudem_tif`) is present, or falls back with a message to the committed pre-built `data/covariates/cfrk_grid_baus_1600m.rds` on standalone clones.
    - Adjust `cv_workers` in `config.R` to match available CPU/RAM (default `15L`; `run_bsa_frk_boot.R` caps workers at `6` by default for memory safety).
    - For a faster run without bootstrap UQ (Steps 01–05 only), set `bootstrap_setup = FALSE` and `bootstrap_fit = FALSE` in `config.R`. Set `cpp_mode = "manual"` if running compiled C++ binaries outside `run_pipeline.R`.
 
 ## Generated Figures (`outputs/paper_figures/`)
 
 - `main/`: `fig_compliance_50ug_35days.pdf`, `fig_compliance_agreement_trafficlight.pdf`, `fig_q95_comparison.pdf`, `fig_densities_imperia_parma_montichiari.pdf`, `fig_cv_boxplots_2x2.pdf`, `fig_cv_densities_milano_sondrio.pdf`, `fig_boot_uq_grid_3x3.png`
-- `supplementary/`: `fig_supp_compliance_45ug_18days.pdf`, `fig_supp_who_classification.pdf`, `fig_supp_mqsr_crossing_maps.pdf`, `fig_supp_cv_wilcoxon_bonferroni_2x2.pdf`, `fig_supp_cv_rmse_p45_boxplot.pdf`, `fig_supp_cv_summary_table.pdf`, `tab_extra_cv_empirical_coverage.pdf`, `fig_supp_boot_q95_sd_mqsr_vs_bsafrk.pdf`, `fig_supp_boot_densities_milano_sondrio.pdf`
+- `supplementary/`: `fig_supp_compliance_45ug_18days.pdf`, `fig_supp_who_classification.pdf`, `fig_supp_mqsr_crossing_maps.pdf`, `fig_supp_cv_wilcoxon_bonferroni_2x2.pdf`, `fig_supp_cv_rmse_p45_boxplot.pdf`, `fig_supp_cv_summary_table.pdf`, `fig_supp_boot_q95_sd_mqsr_vs_bsafrk.pdf`, `fig_supp_boot_densities_milano_sondrio.pdf`
 - `supplementary/wilcoxon_tables/`: individual per-metric Wilcoxon–Bonferroni PDF tables (`wilcox_bonf_{RMSE_p,RMSE_q95,W2,CRPS}.pdf`).
-- `extra/` (optional analyses controlled by `cfg$extra_steps` in `config.R` via `Rscript run_extra_analyses.R`): `fig_extra_outlier_readdition_decision_change.pdf`, `fig_extra_cfrk_basis_sensitivity_1x2.pdf`.

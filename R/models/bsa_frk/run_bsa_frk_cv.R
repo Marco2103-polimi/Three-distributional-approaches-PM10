@@ -140,36 +140,17 @@ run_bsa_frk_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
       bp = bp
     )
 
-    # Observation-weighted municipal Q1, Q99, and adj_thr across trimmed test observations
-    df_obs_test <- fold_data$df_obs_test_trim
-    obs_codes_test <- as.character(df_obs_test$air_quality_station_nat_code)
-    obs_muni <- fold_data$muni_of_station[match(obs_codes_test, station_codes)]
-    q1_obs <- df_q1_st$sol[match(obs_codes_test, as.character(df_q1_st$nat_code))]
-    q99_obs <- df_q99_st$sol[match(obs_codes_test, as.character(df_q99_st$nat_code))]
-    if (anyNA(obs_muni) || anyNA(q1_obs) || anyNA(q99_obs)) {
-      stop("Missing station trim info in test observations of fold ", ind)
-    }
-    adj_thr_obs <- (threshold - q1_obs) / (q99_obs - q1_obs)
-    adj_thr45_obs <- (threshold45 - q1_obs) / (q99_obs - q1_obs)
-    df_test_trim <- data.frame(
-      id_area = obs_muni,
-      Q1 = q1_obs,
-      Q99 = q99_obs,
-      adj_thr = adj_thr_obs,
-      adj_thr45 = adj_thr45_obs,
-      stringsAsFactors = FALSE
-    )
-    agg_test <- stats::aggregate(cbind(Q1, Q99, adj_thr, adj_thr45) ~ id_area, data = df_test_trim, FUN = mean)
-
+    # Municipal-level Q1, Q99, and adj_thr from nested trimming (homogeneous with MQSR CV)
+    muni_targets <- fold_data$muni_targets
     muni_ids_out <- as.character(as.numeric(comuni_test_utm$id_area))
-    idx_agg <- match(muni_ids_out, as.character(agg_test$id_area))
+    idx_agg <- match(muni_ids_out, as.character(muni_targets$id_area))
     if (anyNA(idx_agg)) {
       stop("Missing test municipality trim target in fold ", ind)
     }
-    q1_muni <- agg_test$Q1[idx_agg]
-    q99_muni <- agg_test$Q99[idx_agg]
-    adj_thr_muni <- agg_test$adj_thr[idx_agg]
-    adj_thr45_muni <- agg_test$adj_thr45[idx_agg]
+    q1_muni <- as.numeric(muni_targets$Q1[idx_agg])
+    q99_muni <- as.numeric(muni_targets$Q99[idx_agg])
+    adj_thr_muni <- (threshold - q1_muni) / (q99_muni - q1_muni)
+    adj_thr45_muni <- (threshold45 - q1_muni) / (q99_muni - q1_muni)
 
     z_grid <- fpca_obj$z_grid
     n_pts <- length(z_grid)

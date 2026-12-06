@@ -129,7 +129,7 @@ run_trimming_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
     jobs_list = jobs_list,
     n_workers = cfg$cv_workers,
     log_prefix = "trim_cv",
-    skip_existing = TRUE
+    skip_existing = isTRUE(cfg$use_cache)
   )
 }
 

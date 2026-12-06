@@ -72,7 +72,7 @@ generate_mb_boot_splits <- function(cfg, out_boot_dir = cfg$paths$outputs_boot_m
 run_trimming_boot <- function(cfg,
                               boot_dir = cfg$paths$outputs_boot_mb,
                               n_workers = min(12L, as.integer(cfg$cv_workers)),
-                              resume = TRUE) {
+                              resume = isTRUE(cfg$use_cache)) {
   boot_idxs_loc <- readRDS(file.path(boot_dir, "boot_idxs_loc.rds"))
   B <- length(boot_idxs_loc)
   if (B < as.integer(cfg$boot_params$B)) {
@@ -233,7 +233,7 @@ build_boot_trimmed_replicate_datasets <- function(cfg, boot_dir = cfg$paths$outp
     df_obs_trim_uniq <- do.call(rbind, obs_trim_list[uniq_idx])
     rownames(df_obs_trim_uniq) <- NULL
 
-    if (!file.exists(file.path(rd, "f_all.csv")) || !file.exists(file.path(rd, "beta_all.csv"))) {
+    if (!isTRUE(cfg$use_cache) || !file.exists(file.path(rd, "f_all.csv")) || !file.exists(file.path(rd, "beta_all.csv"))) {
       n_obs_boot_trim_vec <- n_trim_st[idx_st]
       y_boot_trim_scaled <- unlist(lapply(obs_trim_list[idx_st], function(d) d$values_numeric), use.names = FALSE) / cfg$y_scale
       locs_boot_trim <- locs[rep(idx_st, times = n_obs_boot_trim_vec), , drop = FALSE]

@@ -47,3 +47,6 @@ if (isTRUE(cfg$run_steps$cv_analysis))        run_step05_cv_analysis(cfg)
 if (isTRUE(cfg$run_steps$bootstrap_setup) || isTRUE(cfg$run_steps$bootstrap_fit)) {
   run_step06_bootstrap_uq(cfg)
 }
+
+rplots_stray <- file.path(cfg$project_root, "Rplots.pdf")
+if (file.exists(rplots_stray)) unlink(rplots_stray)

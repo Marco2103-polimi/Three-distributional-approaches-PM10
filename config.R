@@ -39,6 +39,7 @@ get_project_config <- function(project_root = NULL) {
       logs                    = file.path(project_root, "log")
     ),
     cpp_mode = "auto",
+    use_cache = FALSE,
     run_steps = list(
       prepare_D0         = TRUE,
       trimming_to_D1     = TRUE,

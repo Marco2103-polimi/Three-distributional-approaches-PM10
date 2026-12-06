@@ -1,6 +1,6 @@
 run_mqsr_boot <- function(cfg,
                           boot_dir = cfg$paths$outputs_boot_mb,
-                          resume = TRUE,
+                          resume = isTRUE(cfg$use_cache),
                           n_workers = min(12L, as.integer(cfg$cv_workers))) {
   B <- as.integer(cfg$boot_params$B)
   cat(sprintf("=== Step 06 [MQSR]: Parallel %d-replicate Moving-Block Bootstrap fit ===\n", B))

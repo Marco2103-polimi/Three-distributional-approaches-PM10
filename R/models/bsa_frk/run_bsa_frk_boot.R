@@ -1,6 +1,6 @@
 run_bsa_frk_boot <- function(cfg,
                              boot_dir = cfg$paths$outputs_boot_mb,
-                             resume = TRUE,
+                             resume = isTRUE(cfg$use_cache),
                              n_workers = min(6L, as.integer(cfg$cv_workers))) {
   boot_idxs_rds <- file.path(boot_dir, "boot_idxs_loc.rds")
   if (!file.exists(boot_idxs_rds)) {

@@ -1,6 +1,6 @@
 evaluate_mqsr_boot <- function(cfg,
                                boot_dir = cfg$paths$outputs_boot_mb,
-                               resume = TRUE,
+                               resume = isTRUE(cfg$use_cache),
                                n_workers = min(12L, as.integer(cfg$cv_workers))) {
   B <- as.integer(cfg$boot_params$B)
   rep_dirs <- file.path(boot_dir, sprintf("rep_%03d", seq_len(B)))
