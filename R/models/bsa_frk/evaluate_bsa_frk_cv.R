@@ -177,7 +177,7 @@ evaluate_bsa_frk_cv <- function(cfg,
   plot_data_list <- plot_data_list[ordered_names]
   plot_cv_showcase_densities(
     plot_data_list = plot_data_list,
-    out_path = file.path(fig_dir, "fig_cv_densities_milano_sondrio.pdf")
+    out_path = file.path(fig_dir, "fig_cv_densities_milano_sondrio.png")
   )
 
   cat(sprintf(

@@ -158,11 +158,7 @@ plot_boot_uq_grid_3x3 <- function(sh_area, uq_sf_df, out_path, trans_unc = "iden
     )
 
   plot_grid <- p_pred / p_sd / p_bw
-  if (grepl("\\.png$", out_path, ignore.case = TRUE)) {
-    ggsave(filename = out_path, plot = plot_grid, width = 18, height = 12, dpi = 300, bg = "white")
-  } else {
-    ggsave(filename = out_path, plot = plot_grid, width = 18, height = 12, device = grDevices::cairo_pdf)
-  }
+  ggsave(filename = out_path, plot = plot_grid, width = 18, height = 12, device = "png", dpi = 300, bg = "white")
   invisible(out_path)
 }
 
@@ -207,7 +203,7 @@ plot_boot_q95_sd_comparison <- function(sh_area, q95_sd_mqsr, q95_sd_bsa, out_co
       legend.title = element_text(size = 14),
       legend.text = element_text(size = 12)
     )
-  ggsave(filename = out_compare_path, plot = p_cmp, width = 16, height = 7, device = grDevices::cairo_pdf, bg = "white")
+  ggsave(filename = out_compare_path, plot = p_cmp, width = 16, height = 7, device = "png", dpi = 300, bg = "white")
 
   if (!is.null(out_diff_path)) {
     df_diff <- data.frame(id_area = sh_ids, diff_sd = q95_sd_mqsr - q95_sd_bsa, stringsAsFactors = FALSE)
@@ -231,7 +227,7 @@ plot_boot_q95_sd_comparison <- function(sh_area, q95_sd_mqsr, q95_sd_bsa, out_co
         panel.grid.major = element_line(color = "gray90"),
         panel.grid.minor = element_blank()
       )
-    ggsave(filename = out_diff_path, plot = p_diff, width = 10, height = 7, device = grDevices::cairo_pdf)
+    ggsave(filename = out_diff_path, plot = p_diff, width = 10, height = 7, device = "png", dpi = 300, bg = "white")
   }
   invisible(list(compare = out_compare_path, diff = out_diff_path))
 }
@@ -333,7 +329,7 @@ plot_boot_showcase_densities <- function(mqsr_boot_dens,
       strip.text = element_text(size = 14, face = "bold"),
       panel.grid.minor = element_blank()
     )
-  ggsave(filename = out_grey_path, plot = p_grey, width = 14, height = 10, device = grDevices::cairo_pdf)
+  ggsave(filename = out_grey_path, plot = p_grey, width = 14, height = 10, device = "png", dpi = 300, bg = "white")
 
   if (!is.null(out_clr_path)) {
     p_clr <- ggplot() +
@@ -364,7 +360,7 @@ plot_boot_showcase_densities <- function(mqsr_boot_dens,
         strip.text = element_text(size = 14, face = "bold"),
         panel.grid.minor = element_blank()
       )
-    ggsave(filename = out_clr_path, plot = p_clr, width = 14, height = 10, device = grDevices::cairo_pdf)
+    ggsave(filename = out_clr_path, plot = p_clr, width = 14, height = 10, device = "png", dpi = 300, bg = "white")
   }
 
   invisible(list(grey = out_grey_path, clr_mbd = out_clr_path))
@@ -481,7 +477,7 @@ evaluate_all_boot_uq <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb) {
     sh_area = sh_area_north_geocoord,
     q95_sd_mqsr = q95_sd_mqsr,
     q95_sd_bsa = q95_sd_bsa,
-    out_compare_path = file.path(cfg$paths$paper_figures_supp, "fig_supp_boot_q95_sd_mqsr_vs_bsafrk.pdf"),
+    out_compare_path = file.path(cfg$paths$paper_figures_supp, "fig_supp_boot_q95_sd_mqsr_vs_bsafrk.png"),
     out_diff_path = NULL
   )
 
@@ -498,7 +494,7 @@ evaluate_all_boot_uq <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb) {
     point_dens = point_dens,
     target_names = cfg$cv_showcase_municipalities,
     threshold = cfg$exceedance_threshold,
-    out_grey_path = file.path(cfg$paths$paper_figures_supp, "fig_supp_boot_densities_milano_sondrio.pdf"),
+    out_grey_path = file.path(cfg$paths$paper_figures_supp, "fig_supp_boot_densities_milano_sondrio.png"),
     out_clr_path = NULL
   )
 
@@ -521,6 +517,6 @@ evaluate_all_boot_uq <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb) {
   if (file.exists(rplots_stray)) unlink(rplots_stray)
 
   print(summary_df)
-  cat("[All Models] Bootstrap UQ evaluation and PDF figures complete.\n")
+  cat("[All Models] Bootstrap UQ evaluation and PNG figures complete.\n")
   invisible(summary_df)
 }

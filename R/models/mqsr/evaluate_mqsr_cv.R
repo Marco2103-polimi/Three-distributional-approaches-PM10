@@ -250,7 +250,7 @@ evaluate_mqsr_cv <- function(cfg,
 
   plot_cv_boxplots_2x2(
     fold_metrics_list = list(MQSR = fold_metrics_df),
-    out_path = file.path(fig_dir, "fig_cv_boxplots_2x2.pdf")
+    out_path = file.path(fig_dir, "fig_cv_boxplots_2x2.png")
   )
 
   # Out-of-sample CV densities figure for showcase municipalities (Milano, Sondrio)
@@ -279,7 +279,7 @@ evaluate_mqsr_cv <- function(cfg,
   plot_data_list <- plot_data_list[ordered_names]
   plot_cv_showcase_densities(
     plot_data_list = plot_data_list,
-    out_path = file.path(fig_dir, "fig_cv_densities_milano_sondrio.pdf")
+    out_path = file.path(fig_dir, "fig_cv_densities_milano_sondrio.png")
   )
 
   cat(sprintf(

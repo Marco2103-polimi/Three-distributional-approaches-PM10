@@ -366,7 +366,7 @@ reconstruct_bsa_municipal_summaries <- function(score_mat,
     "(50, 75] (IT3)",
     "(75, 100] (IT2)",
     "(100, 150] (IT1)",
-    "> 150 (Oltre IT1)"
+    "> 150 (Above IT1)"
   )
   who_class_st <- cut(
     q99_vals,

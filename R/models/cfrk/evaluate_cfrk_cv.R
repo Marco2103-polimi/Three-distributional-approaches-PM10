@@ -92,7 +92,7 @@ update_cv_boxplots_2x2 <- function(cv_dir, fig_dir) {
   if (length(fold_metrics_list) > 0L) {
     plot_cv_boxplots_2x2(
       fold_metrics_list = fold_metrics_list,
-      out_path = file.path(fig_dir, "fig_cv_boxplots_2x2.pdf")
+      out_path = file.path(fig_dir, "fig_cv_boxplots_2x2.png")
     )
   }
   invisible(fold_metrics_list)
@@ -118,7 +118,7 @@ update_cv_p45_boxplot <- function(cv_dir, fig_dir_supp) {
       fold_metrics_list = fold_metrics_list,
       metric_col = "RMSE_p45",
       ylab = expression(RMSE(p[2])),
-      out_path = file.path(fig_dir_supp, "fig_supp_cv_rmse_p45_boxplot.pdf")
+      out_path = file.path(fig_dir_supp, "fig_supp_cv_rmse_p45_boxplot.png")
     )
   }
   invisible(fold_metrics_list)
@@ -254,16 +254,16 @@ generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
     w_ind <- if (length(avail) >= 6L) 11 else 8.5
     h_ind <- if (length(avail) >= 6L) 7.5 else 6.0
     ggplot2::ggsave(
-      filename = file.path(tbl_dir, paste0("wilcox_bonf_", sp$col, ".pdf")),
-      plot = res_k$plot, device = "pdf", width = w_ind, height = h_ind, bg = "white"
+      filename = file.path(tbl_dir, paste0("wilcox_bonf_", sp$col, ".png")),
+      plot = res_k$plot, device = "png", width = w_ind, height = h_ind, dpi = 300, bg = "white"
     )
   }
 
   combined <- gridExtra::arrangeGrob(grobs = plots, nrow = 2, ncol = 2)
-  supp_pdf <- file.path(fig_dir_supp, "fig_supp_cv_wilcoxon_bonferroni_2x2.pdf")
+  supp_png <- file.path(fig_dir_supp, "fig_supp_cv_wilcoxon_bonferroni_2x2.png")
   ggplot2::ggsave(
-    filename = supp_pdf, plot = combined, device = "pdf",
-    width = 20, height = 15, bg = "white"
+    filename = supp_png, plot = combined, device = "png",
+    width = 20, height = 15, dpi = 300, bg = "white"
   )
 
   all_tbl <- do.call(rbind, csv_parts)
@@ -271,9 +271,9 @@ generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
   csv_path <- file.path(cv_dir, "cv_wilcoxon_bonferroni_pvalues.csv")
   write.csv(all_tbl, file = csv_path, row.names = FALSE)
 
-  cat("Step 05 [Wilcoxon Bonf.]: Saved 2x2 table:", supp_pdf, "\n")
+  cat("Step 05 [Wilcoxon Bonf.]: Saved 2x2 table:", supp_png, "\n")
   cat("Step 05 [Wilcoxon Bonf.]: Saved CSV table:", csv_path, "\n")
-  invisible(list(table = all_tbl, plots = plots, supp_pdf = supp_pdf, csv_path = csv_path))
+  invisible(list(table = all_tbl, plots = plots, supp_png = supp_png, csv_path = csv_path))
 }
 
 generate_cv_summary_table <- function(cv_dir, fig_dir_supp) {
@@ -330,10 +330,10 @@ generate_cv_summary_table <- function(cv_dir, fig_dir_supp) {
   csv_path <- file.path(cv_dir, "cv_summary_mean_median_sd.csv")
   write.csv(summary_df, file = csv_path, row.names = FALSE)
 
-  pdf_path <- file.path(fig_dir_supp, "fig_supp_cv_summary_table.pdf")
-  plot_cv_summary_table(summary_df = summary_df, out_path = pdf_path)
+  fig_path <- file.path(fig_dir_supp, "fig_supp_cv_summary_table.png")
+  plot_cv_summary_table(summary_df = summary_df, out_path = fig_path)
 
-  cat("Step 05 [CV Summary Table]: Saved figure:", pdf_path, "\n")
+  cat("Step 05 [CV Summary Table]: Saved figure:", fig_path, "\n")
   cat("Step 05 [CV Summary Table]: Saved CSV:", csv_path, "\n")
-  invisible(list(summary = summary_df, pdf_path = pdf_path, csv_path = csv_path))
+  invisible(list(summary = summary_df, fig_path = fig_path, csv_path = csv_path))
 }

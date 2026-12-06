@@ -53,15 +53,15 @@ plot_mqsr_crossing_maps <- function(sh_area,
   p_int <- build_northitaly_map(
     sh_area = sh_area,
     values_vec = inten,
-    title_str = paste0(model_label, ": crossing intensity (largest inversion, mug/m^3)"),
+    title_str = bquote(bold(.(model_label) * ": crossing intensity (largest inversion," ~ mu * g / m^3 * ")")),
     fill_scale = ggplot2::scale_fill_gradient(
       low = "white", high = "#B2182B", limits = limits_int,
-      name = "mug/m^3", na.value = "transparent"
+      name = expression(bold(mu * g / m^3)), na.value = "transparent"
     )
   )
   ensure_dir(dirname(out_path))
   combined <- gridExtra::arrangeGrob(p_freq, p_int, nrow = 1)
-  ggplot2::ggsave(filename = out_path, plot = combined, device = "pdf", width = 20, height = 7, bg = "white")
+  ggplot2::ggsave(filename = out_path, plot = combined, device = "png", width = 20, height = 7, dpi = 300, bg = "white")
   invisible(list(p_freq = p_freq, p_int = p_int))
 }
 
@@ -295,7 +295,7 @@ evaluate_mqsr_results <- function(cfg,
     "(50, 75] (IT3)",
     "(75, 100] (IT2)",
     "(100, 150] (IT1)",
-    "> 150 (Oltre IT1)"
+    "> 150 (Above IT1)"
   )
   who_class_st <- cut(
     q99_vals,
@@ -315,32 +315,32 @@ evaluate_mqsr_results <- function(cfg,
   plot_exceedance_days_map(
     sh_area = sh_area_north_geocoord,
     df_exc_days = df_exc_days,
-    out_path = file.path(fig_dir_main, "fig_compliance_50ug_35days.pdf"),
+    out_path = file.path(fig_dir_main, "fig_compliance_50ug_35days.png"),
     threshold = cfg$exceedance_threshold,
     days_limit = cfg$exceedance_days_limit
   )
   plot_q95_map(
     sh_area = sh_area_north_geocoord,
     df_q95 = df_q95,
-    out_path = file.path(fig_dir_main, "fig_q95_comparison.pdf")
+    out_path = file.path(fig_dir_main, "fig_q95_comparison.png")
   )
   plot_showcase_densities(
     densities_list = pdfs_showcase,
-    out_path = file.path(fig_dir_main, "fig_densities_imperia_parma_montichiari.pdf")
+    out_path = file.path(fig_dir_main, "fig_densities_imperia_parma_montichiari.png")
   )
 
   # 10. Generate supplementary figures
   plot_exceedance_days_map(
     sh_area = sh_area_north_geocoord,
     df_exc_days = df_exc_days_45,
-    out_path = file.path(fig_dir_supp, "fig_supp_compliance_45ug_18days.pdf"),
+    out_path = file.path(fig_dir_supp, "fig_supp_compliance_45ug_18days.png"),
     threshold = cfg$supp_exceedance_threshold,
     days_limit = cfg$supp_exceedance_days_limit
   )
   plot_who_short_term_map(
     sh_area = sh_area_north_geocoord,
     df_who_short = df_who_short,
-    out_path = file.path(fig_dir_supp, "fig_supp_who_classification.pdf")
+    out_path = file.path(fig_dir_supp, "fig_supp_who_classification.png")
   )
 
   # 11. Quantile-crossing diagnostics at municipal level (table + frequency/intensity maps)
@@ -350,7 +350,7 @@ evaluate_mqsr_results <- function(cfg,
   plot_mqsr_crossing_maps(
     sh_area = sh_area_north_geocoord,
     df_crossing = df_crossing,
-    out_path = file.path(fig_dir_supp, "fig_supp_mqsr_crossing_maps.pdf"),
+    out_path = file.path(fig_dir_supp, "fig_supp_mqsr_crossing_maps.png"),
     n_pairs = h - 1L
   )
   cat(sprintf(

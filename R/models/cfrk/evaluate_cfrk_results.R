@@ -43,7 +43,7 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
     plot_exceedance_days_multi(
       sh_area = sh_area_north_geocoord,
       exc_days_list = exc_days_list,
-      out_path = file.path(cfg$paths$paper_figures_main, "fig_compliance_50ug_35days.pdf"),
+      out_path = file.path(cfg$paths$paper_figures_main, "fig_compliance_50ug_35days.png"),
       threshold = cfg$exceedance_threshold,
       days_limit = cfg$exceedance_days_limit,
       stations_sf = stations_sf
@@ -53,7 +53,7 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
       agree_res <- plot_compliance_agreement_trafficlight(
         sh_area = sh_area_north_geocoord,
         exc_days_list = exc_days_list,
-        out_path = file.path(cfg$paths$paper_figures_main, "fig_compliance_agreement_trafficlight.pdf"),
+        out_path = file.path(cfg$paths$paper_figures_main, "fig_compliance_agreement_trafficlight.png"),
         threshold = cfg$exceedance_threshold,
         days_limit = cfg$exceedance_days_limit
       )
@@ -70,7 +70,7 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
     plot_q95_multi(
       sh_area = sh_area_north_geocoord,
       q95_list = q95_list,
-      out_path = file.path(cfg$paths$paper_figures_main, "fig_q95_comparison.pdf"),
+      out_path = file.path(cfg$paths$paper_figures_main, "fig_q95_comparison.png"),
       stations_sf = stations_sf
     )
   }
@@ -78,7 +78,7 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
   if (length(dens_list) > 0L) {
     plot_showcase_densities_multi(
       densities_by_model = dens_list,
-      out_path = file.path(cfg$paths$paper_figures_main, "fig_densities_imperia_parma_montichiari.pdf")
+      out_path = file.path(cfg$paths$paper_figures_main, "fig_densities_imperia_parma_montichiari.png")
     )
   }
 
@@ -86,7 +86,7 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
     plot_exceedance_days_multi(
       sh_area = sh_area_north_geocoord,
       exc_days_list = exc_days_45_list,
-      out_path = file.path(cfg$paths$paper_figures_supp, "fig_supp_compliance_45ug_18days.pdf"),
+      out_path = file.path(cfg$paths$paper_figures_supp, "fig_supp_compliance_45ug_18days.png"),
       threshold = cfg$supp_exceedance_threshold,
       days_limit = cfg$supp_exceedance_days_limit,
       stations_sf = stations_sf
@@ -97,7 +97,7 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
     plot_who_short_term_multi(
       sh_area = sh_area_north_geocoord,
       who_short_list = who_short_list,
-      out_path = file.path(cfg$paths$paper_figures_supp, "fig_supp_who_classification.pdf")
+      out_path = file.path(cfg$paths$paper_figures_supp, "fig_supp_who_classification.png")
     )
   }
 

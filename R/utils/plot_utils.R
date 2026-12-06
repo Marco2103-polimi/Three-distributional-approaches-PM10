@@ -4,7 +4,8 @@ build_northitaly_map <- function(sh_area,
                                  fill_scale,
                                  hide_legend = FALSE,
                                  border_color = "gray35",
-                                 border_linewidth = 0.08) {
+                                 border_linewidth = 0.08,
+                                 show_legend = NA) {
   suppressPackageStartupMessages(requireNamespace("sf", quietly = TRUE))
   sh_plot <- sh_area
   sh_plot$fill_val <- values_vec
@@ -22,6 +23,7 @@ build_northitaly_map <- function(sh_area,
       ggplot2::aes(fill = fill_val),
       color = if (is.na(border_color)) NA else border_color,
       linewidth = border_linewidth,
+      show.legend = show_legend,
       na.rm = TRUE
     ) +
     fill_scale
@@ -37,7 +39,7 @@ plot_exceedance_prob_map <- function(sh_area, df_exc_prob, out_path, threshold =
   p <- build_northitaly_map(
     sh_area = sh_area,
     values_vec = vals,
-    title_str = paste0("Exceeding ", threshold, " mug/m^3 probability"),
+    title_str = bquote(bold("Exceeding" ~ .(threshold) ~ mu * g / m^3 ~ "probability")),
     fill_scale = ggplot2::scale_fill_gradientn(
       colors = viridis::viridis(100),
       name = "",
@@ -45,7 +47,7 @@ plot_exceedance_prob_map <- function(sh_area, df_exc_prob, out_path, threshold =
       na.value = "transparent"
     )
   )
-  ggplot2::ggsave(filename = out_path, plot = p, device = "pdf", width = 10, height = 7)
+  ggplot2::ggsave(filename = out_path, plot = p, device = "png", width = 10, height = 7, dpi = 300, bg = "white")
   invisible(p)
 }
 
@@ -54,7 +56,7 @@ plot_exceedance_days_map <- function(sh_area, df_exc_days, out_path, threshold =
   p <- build_northitaly_map(
     sh_area = sh_area,
     values_vec = vals,
-    title_str = paste0("Exceeding ", threshold, " mug/m^3 for > ", days_limit, " days"),
+    title_str = bquote(bold("Exceeding" ~ .(threshold) ~ mu * g / m^3 ~ "for >" ~ .(days_limit) ~ "days")),
     fill_scale = ggplot2::scale_fill_manual(
       values = c("TRUE" = "red", "FALSE" = NA),
       guide = "none",
@@ -62,7 +64,7 @@ plot_exceedance_days_map <- function(sh_area, df_exc_days, out_path, threshold =
     ),
     hide_legend = TRUE
   )
-  ggplot2::ggsave(filename = out_path, plot = p, device = "pdf", width = 10, height = 7)
+  ggplot2::ggsave(filename = out_path, plot = p, device = "png", width = 10, height = 7, dpi = 300, bg = "white")
   invisible(p)
 }
 
@@ -78,7 +80,7 @@ plot_q95_map <- function(sh_area, df_q95, out_path) {
       na.value = "transparent"
     )
   )
-  ggplot2::ggsave(filename = out_path, plot = p, device = "pdf", width = 10, height = 7)
+  ggplot2::ggsave(filename = out_path, plot = p, device = "png", width = 10, height = 7, dpi = 300, bg = "white")
   invisible(p)
 }
 
@@ -94,7 +96,7 @@ plot_showcase_densities <- function(densities_list, out_path, xmax_plot = NULL) 
   }
   ymax_plot <- max(vapply(densities_list, function(x) max(x$density, na.rm = TRUE), numeric(1)))
 
-  grDevices::pdf(file = out_path, height = 10, width = 10)
+  grDevices::png(filename = out_path, height = 10, width = 10, units = "in", res = 300, bg = "white")
   on.exit(grDevices::dev.off(), add = TRUE)
 
   graphics::par(mfrow = c(1, 1), oma = c(1.8, 1, 0, 1))
@@ -132,7 +134,7 @@ plot_showcase_densities <- function(densities_list, out_path, xmax_plot = NULL) 
   graphics::axis(2, at = yticks, labels = FALSE, lwd.ticks = 2)
   graphics::mtext(xticks, side = 1, line = 2, at = xticks, cex = font_axis)
   graphics::mtext(yticks, side = 2, line = 1.5, at = yticks, cex = font_axis)
-  graphics::mtext(expression("PM"[10] ~ "[" ~ mu ~ g/m^3 ~ "]"), cex = font_labels, side = 1, line = 6)
+  graphics::mtext(expression("PM"[10] ~ "[" * mu * "g/m"^3 * "]"), cex = font_labels, side = 1, line = 6)
   graphics::legend(
     "topright",
     legend = comuni_names,
@@ -266,9 +268,11 @@ plot_cv_showcase_densities <- function(plot_data_list, out_path) {
   ggplot2::ggsave(
     filename = out_path,
     plot = combined,
-    device = "pdf",
+    device = "png",
     width = 6 * length(plots),
     height = 4,
+    dpi = 300,
+    bg = "white",
     limitsize = FALSE
   )
   invisible(out_path)
@@ -358,10 +362,12 @@ plot_who_short_term_map <- function(sh_area, df_who_short, out_path) {
     "(50, 75] (IT3)"    = "#ffffbf",
     "(75, 100] (IT2)"   = "#fdae61",
     "(100, 150] (IT1)"  = "#d7191c",
-    "> 150 (Oltre IT1)" = "#5e0000"
+    "> 150 (Above IT1)" = "#5e0000"
   )
   sh_plot <- sh_area
-  sh_plot$who_target_st <- df_who_short$who_target[match(as.character(sh_area$id_area), as.character(df_who_short$id_area))]
+  who_vals <- as.character(df_who_short$who_target[match(as.character(sh_area$id_area), as.character(df_who_short$id_area))])
+  who_vals[who_vals == "> 150 (Oltre IT1)"] <- "> 150 (Above IT1)"
+  sh_plot$who_target_st <- factor(who_vals, levels = names(cols_who_st), ordered = TRUE)
 
   p <- ggplot2::ggplot(data = sh_plot) +
     ggplot2::theme(
@@ -378,16 +384,17 @@ plot_who_short_term_map <- function(sh_area, df_who_short, out_path) {
       ggplot2::aes(fill = who_target_st),
       color = "gray35",
       linewidth = 0.05,
+      show.legend = TRUE,
       na.rm = TRUE
     ) +
     ggplot2::scale_fill_manual(
       values = cols_who_st,
-      name = "Target (ug/m^3)",
+      name = expression(bold("Target (" * mu * g / m^3 * ")")),
       drop = FALSE,
       na.value = "transparent"
     )
   p <- add_who_city_highlights(p, sh_area)
-  ggplot2::ggsave(filename = out_path, plot = p, device = "pdf", width = 10, height = 7)
+  ggplot2::ggsave(filename = out_path, plot = p, device = "png", width = 10, height = 7, dpi = 300, bg = "white")
   invisible(p)
 }
 
@@ -444,9 +451,10 @@ plot_cv_boxplots_2x2 <- function(fold_metrics_list, out_path) {
   ggplot2::ggsave(
     filename = out_path,
     plot = combined,
-    device = "pdf",
+    device = "png",
     width = 14,
     height = 10,
+    dpi = 300,
     bg = "white"
   )
   invisible(out_path)
@@ -494,9 +502,10 @@ plot_cv_boxplot_single_metric <- function(fold_metrics_list,
   ggplot2::ggsave(
     filename = out_path,
     plot = p,
-    device = "pdf",
+    device = "png",
     width = 8.5,
     height = 5.5,
+    dpi = 300,
     bg = "white"
   )
   invisible(out_path)
@@ -523,7 +532,7 @@ plot_exceedance_prob_multi <- function(sh_area,
     build_northitaly_map(
       sh_area = sh_area,
       values_vec = vals,
-      title_str = sprintf("%s: P(PM10 > %d ug/m^3)", m, threshold),
+      title_str = bquote(bold(.(m) * ":" ~ P(PM[10] > .(threshold) ~ mu * g / m^3))),
       fill_scale = ggplot2::scale_fill_gradientn(
         colors = viridis::viridis(100),
         name = "",
@@ -538,9 +547,11 @@ plot_exceedance_prob_multi <- function(sh_area,
   ggplot2::ggsave(
     filename = out_path,
     plot = combined,
-    device = "pdf",
+    device = "png",
     width = 6.5 * length(panels),
     height = 5.5,
+    dpi = 300,
+    bg = "white",
     limitsize = FALSE
   )
   invisible(out_path)
@@ -626,9 +637,10 @@ plot_exceedance_days_multi <- function(sh_area,
   ggplot2::ggsave(
     filename = out_path,
     plot = p,
-    device = grDevices::cairo_pdf,
+    device = "png",
     width = 5.2 * length(avail),
     height = 4.3,
+    dpi = 300,
     bg = "white",
     limitsize = FALSE
   )
@@ -675,7 +687,7 @@ plot_compliance_agreement_trafficlight <- function(sh_area,
   p <- build_northitaly_map(
     sh_area = sh_area,
     values_vec = status_fct,
-    title_str = sprintf("Compliance agreement (> %d days > %d ug/m^3)", days_limit, threshold),
+    title_str = bquote(bold("Compliance agreement (>" ~ .(days_limit) ~ "days >" ~ .(threshold) ~ mu * g / m^3 * ")")),
     fill_scale = ggplot2::scale_fill_manual(
       values = c(
         "All compliant"     = "#2b9e4b",
@@ -694,7 +706,7 @@ plot_compliance_agreement_trafficlight <- function(sh_area,
     )
   p <- add_showcase_city_highlights(p, sh_area)
 
-  ggplot2::ggsave(filename = out_path, plot = p, device = "pdf", width = 10, height = 7)
+  ggplot2::ggsave(filename = out_path, plot = p, device = "png", width = 10, height = 7, dpi = 300, bg = "white")
   invisible(list(plot = p, counts = counts, status = status_fct))
 }
 
@@ -781,9 +793,10 @@ plot_q95_multi <- function(sh_area,
   ggplot2::ggsave(
     filename = out_path,
     plot = p,
-    device = grDevices::cairo_pdf,
+    device = "png",
     width = 5.8 * length(avail) + 0.9,
     height = 4.6,
+    dpi = 300,
     bg = "white",
     limitsize = FALSE
   )
@@ -806,25 +819,28 @@ plot_who_short_term_multi <- function(sh_area,
     "(50, 75] (IT3)"    = "#ffffbf",
     "(75, 100] (IT2)"   = "#fdae61",
     "(100, 150] (IT1)"  = "#d7191c",
-    "> 150 (Oltre IT1)" = "#5e0000"
+    "> 150 (Above IT1)" = "#5e0000"
   )
   sh_ids <- as.character(sh_area$id_area)
 
   panels <- lapply(avail, function(m) {
     df_m <- who_short_list[[m]]
-    vals <- df_m$who_target[match(sh_ids, as.character(df_m$id_area))]
+    raw_vals <- as.character(df_m$who_target[match(sh_ids, as.character(df_m$id_area))])
+    raw_vals[raw_vals == "> 150 (Oltre IT1)"] <- "> 150 (Above IT1)"
+    vals <- factor(raw_vals, levels = names(cols_who_st), ordered = TRUE)
     p_panel <- build_northitaly_map(
       sh_area = sh_area,
       values_vec = vals,
       title_str = m,
       fill_scale = ggplot2::scale_fill_manual(
         values = cols_who_st,
-        name = "Target (ug/m^3)",
+        name = expression(bold("Target (" * mu * g / m^3 * ")")),
         drop = FALSE,
         na.value = "transparent"
       ),
       border_color = "gray35",
-      border_linewidth = 0.05
+      border_linewidth = 0.05,
+      show_legend = TRUE
     ) +
       ggplot2::theme(plot.title = ggplot2::element_text(hjust = 0.5, size = 13, face = "bold"))
     add_who_city_highlights(p_panel, sh_area)
@@ -843,9 +859,10 @@ plot_who_short_term_multi <- function(sh_area,
   ggplot2::ggsave(
     filename = out_path,
     plot = combined,
-    device = "pdf",
+    device = "png",
     width = 6.2 * length(panels) + 1.4,
     height = 5.8,
+    dpi = 300,
     bg = "white",
     limitsize = FALSE
   )
@@ -874,7 +891,7 @@ plot_showcase_densities_multi <- function(densities_by_model,
     vapply(densities_by_model[[m]], function(x) max(x$density, na.rm = TRUE), numeric(1))
   })), na.rm = TRUE)
 
-  grDevices::pdf(file = out_path, height = 10, width = 10 * length(avail))
+  grDevices::png(filename = out_path, height = 10, width = 10 * length(avail), units = "in", res = 300, bg = "white")
   on.exit(grDevices::dev.off(), add = TRUE)
 
   graphics::par(mfrow = c(1, length(avail)), oma = c(1.8, 1, 0, 1))
@@ -917,7 +934,7 @@ plot_showcase_densities_multi <- function(densities_by_model,
     graphics::axis(2, at = yticks, labels = FALSE, lwd.ticks = 2)
     graphics::mtext(xticks, side = 1, line = 2, at = xticks, cex = font_axis)
     graphics::mtext(yticks, side = 2, line = 1.5, at = yticks, cex = font_axis)
-    graphics::mtext(expression("PM"[10] ~ "[" ~ mu ~ g/m^3 ~ "]"), cex = font_labels, side = 1, line = 6)
+    graphics::mtext(expression("PM"[10] ~ "[" * mu * "g/m"^3 * "]"), cex = font_labels, side = 1, line = 6)
     graphics::legend(
       "topright",
       legend = comuni_names,
@@ -1204,9 +1221,10 @@ plot_cv_summary_table <- function(summary_df, out_path) {
   ggplot2::ggsave(
     filename = out_path,
     plot = p,
-    device = grDevices::cairo_pdf,
+    device = "png",
     width = 16.5,
     height = 4.4,
+    dpi = 300,
     bg = "white"
   )
   invisible(out_path)
