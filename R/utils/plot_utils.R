@@ -1032,3 +1032,182 @@ plot_pairwise_wilcox_bonf_table <- function(error_list,
 
   list(plot = p, table = df_out)
 }
+
+plot_cv_summary_table <- function(summary_df, out_path) {
+  suppressPackageStartupMessages(library(ggplot2))
+  ensure_dir(dirname(out_path))
+
+  metric_specs <- list(
+    list(key = "RMSE_p",   expr = "RMSE(p)",     digits = 4L),
+    list(key = "RMSE_p45", expr = "RMSE(p[2])",  digits = 4L),
+    list(key = "RMSE_q95", expr = "RMSE(q[0.95])", digits = 2L),
+    list(key = "W2",       expr = "W[2]",        digits = 2L),
+    list(key = "CRPS",     expr = "CRPS",        digits = 2L)
+  )
+
+  # Keep only metrics present in summary_df with at least one finite value
+  metric_specs <- Filter(function(sp) {
+    mc <- paste0(sp$key, "_mean")
+    (mc %in% names(summary_df)) && any(is.finite(summary_df[[mc]]))
+  }, metric_specs)
+  n_m <- length(metric_specs)
+  if (n_m == 0L) stop("No valid CV metric columns found in summary_df.")
+
+  n_rows <- nrow(summary_df)
+  stat_suffix <- c("mean", "median", "sd")
+  stat_labels <- c("Mean", "Median", "SD")
+
+  # X-coordinates: col 0 = Method (width 1.85), then n_m blocks of 3 subcolumns (gap 0.35 between blocks)
+  x_method <- 0.15
+  block_w <- 3.0
+  gap_w <- 0.38
+  x_start <- 2.25
+
+  col_x <- numeric(n_m * 3L)
+  spanner_x <- numeric(n_m)
+  spanner_xmin <- numeric(n_m)
+  spanner_xmax <- numeric(n_m)
+  for (mi in seq_len(n_m)) {
+    b0 <- x_start + (mi - 1L) * (block_w + gap_w)
+    col_x[((mi - 1L) * 3L + 1L):(mi * 3L)] <- b0 + c(0.45, 1.50, 2.55)
+    spanner_x[mi] <- b0 + 1.50
+    spanner_xmin[mi] <- b0 + 0.05
+    spanner_xmax[mi] <- b0 + 2.95
+  }
+  x_max <- spanner_xmax[n_m] + 0.15
+
+  # Y-coordinates (top to bottom): title, spanner header, subheader, data rows
+  y_top_rule <- n_rows + 2.25
+  y_spanner  <- n_rows + 1.75
+  y_span_ul  <- n_rows + 1.38
+  y_subhdr   <- n_rows + 0.92
+  y_mid_rule <- n_rows + 0.45
+  y_bot_rule <- 0.40
+  y_caption  <- 0.05
+  row_y <- rev(seq_len(n_rows))
+
+  # Stripe backgrounds for even rows
+  stripe_rows <- which(seq_len(n_rows) %% 2L == 0L)
+  df_stripes <- if (length(stripe_rows) > 0L) {
+    data.frame(xmin = 0.05, xmax = x_max, ymin = row_y[stripe_rows] - 0.48, ymax = row_y[stripe_rows] + 0.48)
+  } else {
+    NULL
+  }
+
+  # Build cell text data.frame, bolding lowest Mean and lowest Median per metric
+  cell_rows <- list()
+  for (mi in seq_len(n_m)) {
+    sp <- metric_specs[[mi]]
+    mean_v <- as.numeric(summary_df[[paste0(sp$key, "_mean")]])
+    med_v  <- as.numeric(summary_df[[paste0(sp$key, "_median")]])
+    best_mean <- suppressWarnings(min(mean_v[is.finite(mean_v)]))
+    best_med  <- suppressWarnings(min(med_v[is.finite(med_v)]))
+
+    for (si in seq_along(stat_suffix)) {
+      col_nm <- paste0(sp$key, "_", stat_suffix[si])
+      vals <- as.numeric(summary_df[[col_nm]])
+      c_idx <- (mi - 1L) * 3L + si
+      for (ri in seq_len(n_rows)) {
+        v <- vals[ri]
+        if (!is.finite(v)) {
+          txt <- "\u2014"
+          face <- "plain"
+          col_t <- "#8C96A0"
+        } else {
+          txt <- sprintf(paste0("%.", sp$digits, "f"), v)
+          is_best <- (si == 1L && abs(v - best_mean) <= 1e-12) ||
+                     (si == 2L && abs(v - best_med)  <= 1e-12)
+          face <- if (is_best) "bold" else "plain"
+          col_t <- if (is_best) "#0B3D6B" else "#1A1A1A"
+        }
+        cell_rows[[length(cell_rows) + 1L]] <- data.frame(
+          x = col_x[c_idx], y = row_y[ri], label = txt,
+          fontface = face, color = col_t, stringsAsFactors = FALSE
+        )
+      }
+    }
+  }
+  df_cells <- do.call(rbind, cell_rows)
+
+  df_methods <- data.frame(
+    x = x_method, y = row_y, label = as.character(summary_df$method), stringsAsFactors = FALSE
+  )
+  df_spanner <- data.frame(
+    x = spanner_x, y = y_spanner, xmin = spanner_xmin, xmax = spanner_xmax,
+    label = vapply(metric_specs, `[[`, character(1), "expr"), stringsAsFactors = FALSE
+  )
+  df_subhdr <- data.frame(
+    x = col_x, y = y_subhdr, label = rep(stat_labels, times = n_m), stringsAsFactors = FALSE
+  )
+
+  p <- ggplot2::ggplot()
+  if (!is.null(df_stripes)) {
+    p <- p + ggplot2::geom_rect(
+      data = df_stripes,
+      ggplot2::aes(xmin = xmin, xmax = xmax, ymin = ymin, ymax = ymax),
+      fill = "#F5F7FA", color = NA
+    )
+  }
+
+  p <- p +
+    # Booktabs rules
+    ggplot2::geom_segment(ggplot2::aes(x = 0.05, xend = x_max, y = y_top_rule, yend = y_top_rule),
+                          linewidth = 0.85, color = "#1A1A1A") +
+    ggplot2::geom_segment(
+      data = df_spanner,
+      ggplot2::aes(x = xmin, xend = xmax, y = y_span_ul, yend = y_span_ul),
+      linewidth = 0.45, color = "#4A4A4A"
+    ) +
+    ggplot2::geom_segment(ggplot2::aes(x = 0.05, xend = x_max, y = y_mid_rule, yend = y_mid_rule),
+                          linewidth = 0.55, color = "#1A1A1A") +
+    ggplot2::geom_segment(ggplot2::aes(x = 0.05, xend = x_max, y = y_bot_rule, yend = y_bot_rule),
+                          linewidth = 0.85, color = "#1A1A1A") +
+    # Headers
+    ggplot2::annotate("text", x = x_method, y = y_subhdr, label = "Method",
+                      hjust = 0, vjust = 0.5, fontface = "bold", size = 3.8, color = "#1A1A1A") +
+    ggplot2::geom_text(
+      data = df_spanner,
+      ggplot2::aes(x = x, y = y, label = label),
+      parse = TRUE, vjust = 0.5, fontface = "bold", size = 4.0, color = "#1A1A1A"
+    ) +
+    ggplot2::geom_text(
+      data = df_subhdr,
+      ggplot2::aes(x = x, y = y, label = label),
+      vjust = 0.5, fontface = "bold", size = 3.4, color = "#333333"
+    ) +
+    # Row labels & values
+    ggplot2::geom_text(
+      data = df_methods,
+      ggplot2::aes(x = x, y = y, label = label),
+      hjust = 0, vjust = 0.5, fontface = "bold", size = 3.6, color = "#1A1A1A"
+    ) +
+    ggplot2::geom_text(
+      data = df_cells,
+      ggplot2::aes(x = x, y = y, label = label, fontface = fontface, color = color),
+      vjust = 0.5, size = 3.45
+    ) +
+    ggplot2::scale_color_identity() +
+    ggplot2::annotate(
+      "text",
+      x = 0.05, y = y_caption,
+      label = "Out-of-sample statistics over 30 spatial CV folds. Bold blue highlights the lowest Mean and Median per metric.",
+      hjust = 0, vjust = 0.5, size = 3.0, color = "#4A4A4A", fontface = "italic"
+    ) +
+    ggplot2::labs(title = "30-Fold Spatial Cross-Validation Summary Metrics") +
+    ggplot2::coord_cartesian(xlim = c(0, x_max + 0.1), ylim = c(-0.2, n_rows + 2.55), clip = "off") +
+    ggplot2::theme_void() +
+    ggplot2::theme(
+      plot.title = ggplot2::element_text(hjust = 0.5, face = "bold", size = 13.5, margin = ggplot2::margin(b = 6)),
+      plot.margin = ggplot2::margin(t = 12, r = 14, b = 10, l = 14)
+    )
+
+  ggplot2::ggsave(
+    filename = out_path,
+    plot = p,
+    device = grDevices::cairo_pdf,
+    width = 16.5,
+    height = 4.4,
+    bg = "white"
+  )
+  invisible(out_path)
+}

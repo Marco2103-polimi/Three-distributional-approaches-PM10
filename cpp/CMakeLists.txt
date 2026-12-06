@@ -18,6 +18,3 @@ target_link_libraries(mqsr_fit Eigen3::Eigen)
 
 add_executable(mqsr_cv src/mqsr_cv.cpp)
 target_link_libraries(mqsr_cv Eigen3::Eigen)
-
-add_executable(mqsr_boot src/mqsr_boot.cpp)
-target_link_libraries(mqsr_boot Eigen3::Eigen)

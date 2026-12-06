@@ -31,6 +31,7 @@ get_project_config <- function(project_root = NULL) {
       outputs_boot_mb    = file.path(project_root, "outputs/bootstrap/mb-boot"),
       outputs_extra      = file.path(project_root, "outputs/extra"),
       outputs_extra_sens = file.path(project_root, "outputs/extra/sensitivity"),
+      outputs_extra_cfrk_basis = file.path(project_root, "outputs/extra/sensitivity/cfrk_basis_sens"),
       outputs_extra_comp      = file.path(project_root, "outputs/extra/competitors"),
       outputs_extra_ubk       = file.path(project_root, "outputs/extra/competitors/ubk"),
       outputs_extra_frechet   = file.path(project_root, "outputs/extra/competitors/frechet"),
@@ -86,15 +87,15 @@ get_project_config <- function(project_root = NULL) {
     ),
     cv_showcase_municipalities = c("Milano", "Sondrio"),
     boot_params = list(
-      B = 50L,
-      block_L = 0.5,
+      B = 100L,
+      block_L = 0.05,
       seed = 123L
     ),
     extra_steps = list(
-      trimming_cv_bias      = FALSE,
       outlier_readdition    = FALSE,
       competitors           = FALSE,
-      cv_empirical_coverage = FALSE
+      cv_empirical_coverage = FALSE,
+      cfrk_basis_sens       = FALSE
     ),
     extra_params = list(
       alpha_sig = 0.05

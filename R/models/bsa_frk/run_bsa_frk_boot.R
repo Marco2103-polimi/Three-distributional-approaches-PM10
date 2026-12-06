@@ -17,12 +17,12 @@ run_bsa_frk_boot <- function(cfg,
   bsa_boot_dir <- file.path(boot_dir, "bsa_frk")
   ensure_dir(bsa_boot_dir)
 
-  rep_files <- file.path(bsa_boot_dir, sprintf("bsa_frk_boot_rep_%02d.rds", seq_len(B)))
+  rep_files <- file.path(bsa_boot_dir, sprintf("bsa_frk_boot_rep_%03d.rds", seq_len(B)))
   pending_reps <- if (isTRUE(resume)) which(!file.exists(rep_files)) else seq_len(B)
 
-  d1_meta_path <- file.path(cfg$paths$d1_trimmed, "D1_metadata.rds")
-  d1_meta <- readRDS(d1_meta_path)
-  df_cent <- d1_meta$df_centraline
+  d0_meta_path <- file.path(cfg$paths$trim_inputs, "D0_metadata.rds")
+  d0_meta <- readRDS(d0_meta_path)
+  df_cent <- d0_meta$df_centraline
   sh_area_path <- file.path(cfg$paths$geometries, "sh_area_north_geocoord.RData")
   e_sh <- new.env(parent = emptyenv())
   load(sh_area_path, envir = e_sh)
@@ -59,11 +59,6 @@ run_bsa_frk_boot <- function(cfg,
   ))
   t0 <- proc.time()[[3L]]
 
-  muni_targets <- compute_municipal_trim_targets(cfg)
-  if (!identical(as.character(muni_targets$id_area), sh_ids)) {
-    stop("muni_targets$id_area order does not match sh_area_north_geocoord$id_area.")
-  }
-
   if (length(pending_reps) > 0L) {
     eff_workers <- min(as.integer(n_workers), length(pending_reps))
     cat(sprintf("[BSA-FRK boot] Running %d replicate(s) on %d PSOCK worker(s)...\n",
@@ -71,13 +66,11 @@ run_bsa_frk_boot <- function(cfg,
 
     proj_root <- cfg$project_root
     baus_rds_path <- cfg$paths$cfrk_baus_rds
-    q1_path <- file.path(cfg$paths$outputs_trim, "df_Q1_at_stations.rds")
-    q99_path <- file.path(cfg$paths$outputs_trim, "df_Q99_at_stations.rds")
     target_quantile <- cfg$target_quantile
     n_show_pts <- cfg$density_params$n_points_pred_support
 
-    worker_init <- function(proj_root, baus_rds_path, basis_obj, d1_meta_path, q1_path, q99_path,
-                            sh_area_path, muni_targets, bp, showcase_map, target_quantile, n_show_pts) {
+    worker_init <- function(proj_root, baus_rds_path, basis_obj, d0_meta_path,
+                            sh_area_path, bp, showcase_map, target_quantile, n_show_pts, sh_ids) {
       suppressPackageStartupMessages({
         library(FRK)
         library(sf)
@@ -104,11 +97,9 @@ run_bsa_frk_boot <- function(cfg,
       cache <- new.env(parent = globalenv())
       cache$baus_sp <- baus_sp
       cache$basis_obj <- basis_obj
-      cache$d1_meta <- readRDS(d1_meta_path)
-      cache$df_q1_st <- readRDS(q1_path)
-      cache$df_q99_st <- readRDS(q99_path)
+      cache$d0_meta <- readRDS(d0_meta_path)
       cache$comuni_utm <- comuni_utm
-      cache$muni_targets <- muni_targets
+      cache$sh_ids <- sh_ids
       cache$showcase_map <- showcase_map
       cache$showcase_ids <- vapply(showcase_map, function(s) as.character(s$id_area), character(1))
       cache$target_quantile <- target_quantile
@@ -117,32 +108,26 @@ run_bsa_frk_boot <- function(cfg,
       TRUE
     }
 
-    worker_boot_fn <- function(b, boot_idxs_loc, bsa_boot_dir, bp) {
+    worker_boot_fn <- function(b, boot_dir, bsa_boot_dir, bp) {
       t_b <- proc.time()[[3L]]
       cache <- get(".bsa_frk_boot_cache", envir = .GlobalEnv)
-      baus_sp <- cache$baus_sp
-      basis_obj <- cache$basis_obj
-      d1_meta <- cache$d1_meta
-      df_q1_st <- cache$df_q1_st
-      df_q99_st <- cache$df_q99_st
+      d0_meta <- cache$d0_meta
       comuni_utm <- cache$comuni_utm
-      muni_targets <- cache$muni_targets
       showcase_map <- cache$showcase_map
       showcase_ids <- cache$showcase_ids
 
-      # BSA-FRK deduplicates resampled stations per replicate (matching BSAFRK_sources/bootstrap-SDE.R)
-      uniq_idx <- sort(unique(as.integer(boot_idxs_loc[[b]])))
-      station_codes <- as.character(d1_meta$df_centraline$air_quality_station_nat_code)
-      train_codes <- station_codes[uniq_idx]
+      rep_data <- readRDS(file.path(boot_dir, sprintf("rep_%03d", b), "rep_trim_data.rds"))
+      muni_targets <- rep_data$muni_targets
+      if (!identical(as.character(muni_targets$id_area), cache$sh_ids)) {
+        stop("muni_targets$id_area mismatch in BSA-FRK bootstrap replicate ", b)
+      }
 
-      df_obs_d1 <- d1_meta$df_observations_D1
-      df_obs_b <- df_obs_d1[as.character(df_obs_d1$air_quality_station_nat_code) %in% train_codes, , drop = FALSE]
-
+      station_codes <- as.character(d0_meta$df_centraline$air_quality_station_nat_code)
       fpca_obj <- compute_bsa_aligned_fpca(
-        df_obs = df_obs_b,
-        df_centraline = d1_meta$df_centraline,
-        df_q1_st = df_q1_st,
-        df_q99_st = df_q99_st,
+        df_obs = rep_data$df_obs_trim_uniq,
+        df_centraline = d0_meta$df_centraline,
+        df_q1_st = rep_data$df_q1_st,
+        df_q99_st = rep_data$df_q99_st,
         bp = bp
       )
 
@@ -150,7 +135,7 @@ run_bsa_frk_boot <- function(cfg,
       if (anyNA(idx_st)) {
         stop("Station code mismatch in BSA-FRK bootstrap replicate ", b)
       }
-      st_sub <- d1_meta$df_centraline[idx_st, , drop = FALSE]
+      st_sub <- d0_meta$df_centraline[idx_st, , drop = FALSE]
       st_utm <- if (!identical(sf::st_crs(st_sub)$epsg, as.integer(bp$crs_epsg))) {
         sf::st_transform(st_sub, bp$crs_epsg)
       } else {
@@ -171,8 +156,8 @@ run_bsa_frk_boot <- function(cfg,
 
       score_fit <- fit_predict_bsa_frk_scores_serial(
         stations_sp = stations_sp,
-        baus_sp = baus_sp,
-        basis_obj = basis_obj,
+        baus_sp = cache$baus_sp,
+        basis_obj = cache$basis_obj,
         target_comuni_utm = comuni_utm,
         all_comuni_utm = comuni_utm,
         bp = bp
@@ -183,7 +168,6 @@ run_bsa_frk_boot <- function(cfg,
       z_step <- 1 / n_pts
       n_com <- nrow(muni_targets)
 
-      # Vectorized CLR evaluation across all 4,380 municipalities (identical to fda::eval.fd(z_grid, reconstruct_fd_from_PCA))
       eval_clr_mat <- matrix(fpca_obj$mean_eval, nrow = n_pts, ncol = n_com) +
         fpca_obj$harm_eval %*% t(score_fit$score_mat)
 
@@ -233,31 +217,31 @@ run_bsa_frk_boot <- function(cfg,
 
       elapsed_b <- proc.time()[[3L]] - t_b
       rep_obj <- list(
-        replicate = as.integer(b),
-        n_stations_unique = length(uniq_idx),
-        n_na_imputed = score_fit$n_na_imputed,
-        id_area = as.character(muni_targets$id_area),
-        prob = pover,
-        q95 = q95_vals,
+        replicate          = as.integer(b),
+        n_stations_unique  = length(rep_data$uniq_idx),
+        n_na_imputed       = score_fit$n_na_imputed,
+        id_area            = as.character(muni_targets$id_area),
+        prob               = pover,
+        q95                = q95_vals,
         showcase_densities = showcase_dens,
-        elapsed = elapsed_b
+        elapsed            = elapsed_b
       )
-      saveRDS(rep_obj, file = file.path(bsa_boot_dir, sprintf("bsa_frk_boot_rep_%02d.rds", b)))
-      list(replicate = b, elapsed = elapsed_b, n_unique = length(uniq_idx), n_na_imputed = score_fit$n_na_imputed)
+      saveRDS(rep_obj, file = file.path(bsa_boot_dir, sprintf("bsa_frk_boot_rep_%03d.rds", b)))
+      list(replicate = b, elapsed = elapsed_b, n_unique = length(rep_data$uniq_idx), n_na_imputed = score_fit$n_na_imputed)
     }
 
     cl <- parallel::makePSOCKcluster(eff_workers)
     on.exit(parallel::stopCluster(cl), add = TRUE)
     parallel::clusterCall(
       cl, worker_init,
-      proj_root, baus_rds_path, basis_obj, d1_meta_path, q1_path, q99_path,
-      sh_area_path, muni_targets, bp, showcase_map, target_quantile, n_show_pts
+      proj_root, baus_rds_path, basis_obj, d0_meta_path,
+      sh_area_path, bp, showcase_map, target_quantile, n_show_pts, sh_ids
     )
     parallel::parLapplyLB(
       cl,
       pending_reps,
       worker_boot_fn,
-      boot_idxs_loc = boot_idxs_loc,
+      boot_dir = boot_dir,
       bsa_boot_dir = bsa_boot_dir,
       bp = bp
     )
@@ -273,8 +257,8 @@ run_bsa_frk_boot <- function(cfg,
   q95_matrix  <- matrix(NA_real_, nrow = B, ncol = n_com)
   colnames(prob_matrix) <- sh_ids
   colnames(q95_matrix)  <- sh_ids
-  rownames(prob_matrix) <- sprintf("b%02d", seq_len(B))
-  rownames(q95_matrix)  <- sprintf("b%02d", seq_len(B))
+  rownames(prob_matrix) <- sprintf("b%03d", seq_len(B))
+  rownames(q95_matrix)  <- sprintf("b%03d", seq_len(B))
   rep_times <- numeric(B)
   na_counts <- integer(B)
 

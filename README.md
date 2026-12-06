@@ -1,6 +1,6 @@
 # Three Distributional Approaches for PM10 Assessment in Northern Italy
 
-Reproducible R and C++ pipeline for daily PM10 concentration modeling across Northern Italy (2018–2022, 266 monitoring stations, 4,380 municipalities). Implements the full estimation, leakage-free 30-fold spatial block cross-validation (with nested per-fold quantile trimming on `D0`), and moving-block bootstrap uncertainty quantification (`B = 50`) for **MQSR**, **CFRK**, and **BSA-FRK**.
+Reproducible R and C++ pipeline for daily PM10 concentration modeling across Northern Italy (2018–2022, 266 monitoring stations, 4,380 municipalities). Implements the full estimation, leakage-free 30-fold spatial block cross-validation (with nested per-fold quantile trimming on `D0`), and nested-trimming moving-block bootstrap uncertainty quantification (`B = 100`, `block_L = 0.05`, per-replicate quantile trimming on `D0`) for **MQSR**, **CFRK**, and **BSA-FRK**.
 
 ## Repository Contents
 
@@ -10,7 +10,7 @@ Reproducible R and C++ pipeline for daily PM10 concentration modeling across Nor
   - `D0_raw/` — Original station geometries (`.gpkg`) and daily measurements (`.csv`).
   - `covariates/` — Station/grid covariates (`density`, `altitude`) and pre-extracted 1600 m CFRK/BSA-FRK BAU grid (`cfrk_grid_baus_1600m.rds`).
   - `geometries/` — FEM triangulation (`mesh_canotto_inla/`), municipal polygons (`sh_area_north_geocoord.RData`), evaluation grid (`EvalPoints_grid.rds`), and grid-to-municipality mapping (`df_nodesEval_areas_com.rds`).
-- `cpp/` — Standalone C++ CLI targets (`mqsr_trimming`, `mqsr_fit`, `mqsr_cv`, `mqsr_boot`) using bundled header-only `cpp/third_party/fdaPDE` (`pm10::MQSRStation` in `cpp/src/mqsr_station.hpp`) and system `Eigen3`.
+- `cpp/` — Standalone C++ CLI targets (`mqsr_trimming`, `mqsr_fit`, `mqsr_cv`) using bundled header-only `cpp/third_party/fdaPDE` (`pm10::MQSRStation` in `cpp/src/mqsr_station.hpp`) and system `Eigen3`.
 - `R/steps/` — Sequential pipeline steps (`01_prepare_D0.R` through `06_bootstrap_uq.R`).
 - `R/models/` — Core model implementations (`mqsr/`, `cfrk/`, `bsa_frk/`).
 - `R/utils/` — Shared helpers (I/O, covariates, WSL/Linux runner, QP density reconstruction & exceedance probability, paper plots, CV splits/trimming/metrics, bootstrap splits & MBD UQ).
@@ -39,5 +39,6 @@ Reproducible R and C++ pipeline for daily PM10 concentration modeling across Nor
 ## Generated Figures (`outputs/paper_figures/`)
 
 - `main/`: `fig_compliance_50ug_35days.pdf`, `fig_compliance_agreement_trafficlight.pdf`, `fig_q95_comparison.pdf`, `fig_densities_imperia_parma_montichiari.pdf`, `fig_cv_boxplots_2x2.pdf`, `fig_cv_densities_milano_sondrio.pdf`, `fig_boot_uq_grid_3x3.png`
-- `supplementary/`: `fig_supp_compliance_45ug_18days.pdf`, `fig_supp_who_classification.pdf`, `fig_supp_mqsr_crossing_maps.pdf`, `fig_supp_cv_wilcoxon_bonferroni_2x2.pdf`, `fig_supp_cv_rmse_p45_boxplot.pdf`, `fig_supp_boot_q95_sd_mqsr_vs_bsafrk.pdf`, `fig_supp_boot_densities_milano_sondrio.pdf`
-- `extra/wilcoxon_tables/`: individual per-metric Wilcoxon–Bonferroni PDF tables (`wilcox_bonf_{RMSE_p,RMSE_q95,W2,CRPS}.pdf`).
+- `supplementary/`: `fig_supp_compliance_45ug_18days.pdf`, `fig_supp_who_classification.pdf`, `fig_supp_mqsr_crossing_maps.pdf`, `fig_supp_cv_wilcoxon_bonferroni_2x2.pdf`, `fig_supp_cv_rmse_p45_boxplot.pdf`, `fig_supp_cv_summary_table.pdf`, `tab_extra_cv_empirical_coverage.pdf`, `fig_supp_boot_q95_sd_mqsr_vs_bsafrk.pdf`, `fig_supp_boot_densities_milano_sondrio.pdf`
+- `supplementary/wilcoxon_tables/`: individual per-metric Wilcoxon–Bonferroni PDF tables (`wilcox_bonf_{RMSE_p,RMSE_q95,W2,CRPS}.pdf`).
+- `extra/` (optional analyses controlled by `cfg$extra_steps` in `config.R` via `Rscript run_extra_analyses.R`): `fig_extra_outlier_readdition_decision_change.pdf`, `fig_extra_cfrk_basis_sensitivity_1x2.pdf`.

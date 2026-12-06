@@ -104,59 +104,64 @@ plot_boot_uq_grid_3x3 <- function(sh_area, uq_sf_df, out_path, trans_unc = "iden
   base_theme <- theme_minimal() +
     theme(
       axis.title = element_blank(),
-      panel.grid.major = element_line(color = "gray90"),
+      panel.grid.major = element_line(color = "gray92", linewidth = 0.35),
       panel.grid.minor = element_blank(),
-      legend.title = element_text(size = 18),
-      legend.text = element_text(size = 14),
-      legend.key.height = unit(0.9, "cm"),
+      panel.spacing.x = unit(0.4, "lines"),
+      legend.title = element_text(size = 15),
+      legend.text = element_text(size = 12),
+      legend.key.height = unit(0.85, "cm"),
       plot.margin = margin(t = 4, r = 6, b = 4, l = 6, unit = "pt")
     )
 
   p_pred <- ggplot(uq_sf_df[uq_sf_df$Metric == "Prediction", ]) +
-    geom_sf(aes(fill = value), color = NA, na.rm = TRUE) +
+    geom_sf(aes(fill = value), color = "gray25", linewidth = 0.05, na.rm = TRUE) +
     scale_fill_viridis_c(option = "viridis", name = "Exc. prob.", limits = pred_lim) +
-    scale_x_continuous(breaks = seq(7, 14, by = 2), labels = paste0(seq(7, 14, by = 2), "\u00B0E")) +
+    scale_x_continuous(breaks = seq(7, 13, by = 2), labels = paste0(seq(7, 13, by = 2), "\u00B0E")) +
     scale_y_continuous(breaks = seq(44, 47, by = 1), labels = paste0(format(seq(44, 47, by = 1), nsmall = 1), "\u00B0N")) +
     facet_wrap(~ Method, ncol = 3) +
     base_theme +
     theme(
-      strip.text = element_text(size = 20, face = "bold"),
+      strip.background = element_rect(fill = "#B3B3B3", color = NA),
+      strip.text = element_text(size = 18, face = "bold", color = "black"),
       axis.text.x = element_blank(),
       axis.ticks.x = element_blank(),
-      axis.text.y = element_text(color = "black", size = 16)
+      axis.text.y = element_text(color = "black", size = 13)
     )
 
   p_sd <- ggplot(uq_sf_df[uq_sf_df$Metric == "Std. Dev.", ]) +
-    geom_sf(aes(fill = value), color = NA, na.rm = TRUE) +
+    geom_sf(aes(fill = value), color = "gray25", linewidth = 0.05, na.rm = TRUE) +
     scale_fill_viridis_c(option = "inferno", name = "Std. dev.", limits = sd_lim, trans = trans_unc) +
-    scale_x_continuous(breaks = seq(7, 14, by = 2), labels = paste0(seq(7, 14, by = 2), "\u00B0E")) +
+    scale_x_continuous(breaks = seq(7, 13, by = 2), labels = paste0(seq(7, 13, by = 2), "\u00B0E")) +
     scale_y_continuous(breaks = seq(44, 47, by = 1), labels = paste0(format(seq(44, 47, by = 1), nsmall = 1), "\u00B0N")) +
     facet_wrap(~ Method, ncol = 3) +
     base_theme +
     theme(
+      strip.background = element_blank(),
       strip.text = element_blank(),
       axis.text.x = element_blank(),
       axis.ticks.x = element_blank(),
-      axis.text.y = element_text(color = "black", size = 16)
+      axis.text.y = element_text(color = "black", size = 13)
     )
 
   p_bw <- ggplot(uq_sf_df[uq_sf_df$Metric == "Bag Width", ]) +
-    geom_sf(aes(fill = value), color = NA, na.rm = TRUE) +
+    geom_sf(aes(fill = value), color = "gray25", linewidth = 0.05, na.rm = TRUE) +
     scale_fill_viridis_c(option = "inferno", name = "Bag width", limits = bw_lim, trans = trans_unc) +
-    scale_x_continuous(breaks = seq(7, 14, by = 2), labels = paste0(seq(7, 14, by = 2), "\u00B0E")) +
+    scale_x_continuous(breaks = seq(7, 13, by = 2), labels = paste0(seq(7, 13, by = 2), "\u00B0E")) +
     scale_y_continuous(breaks = seq(44, 47, by = 1), labels = paste0(format(seq(44, 47, by = 1), nsmall = 1), "\u00B0N")) +
     facet_wrap(~ Method, ncol = 3) +
     base_theme +
     theme(
+      strip.background = element_blank(),
       strip.text = element_blank(),
-      axis.text = element_text(color = "black", size = 16)
+      axis.text.x = element_text(color = "black", size = 13),
+      axis.text.y = element_text(color = "black", size = 13)
     )
 
   plot_grid <- p_pred / p_sd / p_bw
   if (grepl("\\.png$", out_path, ignore.case = TRUE)) {
-    ggsave(filename = out_path, plot = plot_grid, width = 24, height = 16, dpi = 300, bg = "white")
+    ggsave(filename = out_path, plot = plot_grid, width = 18, height = 12, dpi = 300, bg = "white")
   } else {
-    ggsave(filename = out_path, plot = plot_grid, width = 24, height = 16, device = grDevices::cairo_pdf)
+    ggsave(filename = out_path, plot = plot_grid, width = 18, height = 12, device = grDevices::cairo_pdf)
   }
   invisible(out_path)
 }
@@ -170,6 +175,8 @@ plot_boot_q95_sd_comparison <- function(sh_area, q95_sd_mqsr, q95_sd_bsa, out_co
   if (!is.null(out_diff_path)) ensure_dir(dirname(out_diff_path))
 
   sh_ids <- as.character(sh_area$id_area)
+  north_outline <- sf::st_union(sf::st_make_valid(sh_area))
+
   df_both <- rbind(
     data.frame(id_area = sh_ids, sd_q95 = q95_sd_mqsr, Method = "MQSR", stringsAsFactors = FALSE),
     data.frame(id_area = sh_ids, sd_q95 = q95_sd_bsa,  Method = "BSA-FRK", stringsAsFactors = FALSE)
@@ -179,24 +186,28 @@ plot_boot_q95_sd_comparison <- function(sh_area, q95_sd_mqsr, q95_sd_bsa, out_co
   common_lim <- range(sf_both$sd_q95, na.rm = TRUE)
 
   p_cmp <- ggplot(sf_both) +
-    geom_sf(aes(fill = sd_q95), color = "gray35", linewidth = 0.08, na.rm = TRUE) +
+    geom_sf(aes(fill = sd_q95), color = NA, na.rm = TRUE) +
+    geom_sf(data = north_outline, fill = NA, color = "gray25", linewidth = 0.35, inherit.aes = FALSE) +
     scale_fill_viridis_c(
       option = "inferno",
       name = expression("Std. dev. (" * q[0.95] * ")"),
       limits = common_lim
     ) +
-    scale_x_continuous(breaks = seq(7, 14, by = 2), labels = paste0(seq(7, 14, by = 2), "\u00B0E")) +
+    scale_x_continuous(breaks = seq(7, 13, by = 2), labels = paste0(seq(7, 13, by = 2), "\u00B0E")) +
     scale_y_continuous(breaks = seq(44, 47, by = 1), labels = paste0(format(seq(44, 47, by = 1), nsmall = 1), "\u00B0N")) +
     facet_wrap(~ Method, ncol = 2) +
     theme_minimal() +
     theme(
-      axis.text = element_text(color = "black", size = 14),
+      strip.background = element_rect(fill = "#B3B3B3", color = NA),
+      strip.text = element_text(size = 16, face = "bold", color = "black"),
+      axis.text = element_text(color = "black", size = 13),
       axis.title = element_blank(),
-      strip.text = element_text(size = 16, face = "bold"),
-      panel.grid.major = element_line(color = "gray90"),
-      panel.grid.minor = element_blank()
+      panel.grid.major = element_line(color = "gray92", linewidth = 0.35),
+      panel.grid.minor = element_blank(),
+      legend.title = element_text(size = 14),
+      legend.text = element_text(size = 12)
     )
-  ggsave(filename = out_compare_path, plot = p_cmp, width = 16, height = 7, device = grDevices::cairo_pdf)
+  ggsave(filename = out_compare_path, plot = p_cmp, width = 16, height = 7, device = grDevices::cairo_pdf, bg = "white")
 
   if (!is.null(out_diff_path)) {
     df_diff <- data.frame(id_area = sh_ids, diff_sd = q95_sd_mqsr - q95_sd_bsa, stringsAsFactors = FALSE)

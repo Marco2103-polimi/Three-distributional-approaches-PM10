@@ -44,6 +44,10 @@ run_step05_cv_analysis <- function(cfg) {
     cv_dir = cfg$paths$outputs_cv_s30,
     fig_dir_supp = cfg$paths$paper_figures_supp
   )
+  generate_cv_summary_table(
+    cv_dir = cfg$paths$outputs_cv_s30,
+    fig_dir_supp = cfg$paths$paper_figures_supp
+  )
 
   invisible(summaries)
 }

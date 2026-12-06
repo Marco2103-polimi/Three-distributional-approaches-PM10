@@ -1,4 +1,7 @@
-run_cfrk_boot <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb, resume = TRUE) {
+run_cfrk_boot <- function(cfg,
+                          boot_dir = cfg$paths$outputs_boot_mb,
+                          resume = TRUE,
+                          n_workers = min(12L, as.integer(cfg$cv_workers))) {
   boot_idxs_rds <- file.path(boot_dir, "boot_idxs_loc.rds")
   if (!file.exists(boot_idxs_rds)) {
     stop("Bootstrap station index file not found: ", boot_idxs_rds, ". Run generate_mb_boot_splits(cfg) first.")
@@ -15,7 +18,7 @@ run_cfrk_boot <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb, resume = TR
   cfrk_boot_dir <- file.path(boot_dir, "cfrk")
   ensure_dir(cfrk_boot_dir)
 
-  rep_files <- file.path(cfrk_boot_dir, sprintf("cfrk_boot_rep_%02d.rds", seq_len(B)))
+  rep_files <- file.path(cfrk_boot_dir, sprintf("cfrk_boot_rep_%03d.rds", seq_len(B)))
   pending_reps <- if (isTRUE(resume)) which(!file.exists(rep_files)) else seq_len(B)
 
   cat(sprintf("=== Step 06 [CFRK]: Moving-Block Bootstrap (%d/%d pending replicates) ===\n",
@@ -23,36 +26,22 @@ run_cfrk_boot <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb, resume = TR
   t0 <- proc.time()[[3L]]
 
   baus_obj <- prepare_cfrk_baus_and_basis(cfg)
-  d1_meta_path <- file.path(cfg$paths$d1_trimmed, "D1_metadata.rds")
+  d0_meta_path <- file.path(cfg$paths$trim_inputs, "D0_metadata.rds")
   sh_area_path <- file.path(cfg$paths$geometries, "sh_area_north_geocoord.RData")
   baus_rds_path <- cfg$paths$cfrk_baus_rds
   threshold <- cfg$exceedance_threshold
 
-  d1_meta <- readRDS(d1_meta_path)
   e_sh <- new.env(parent = emptyenv())
   load(sh_area_path, envir = e_sh)
-  sh_area <- e_sh$sh_area_north_geocoord
-  sh_ids <- as.character(sh_area$id_area)
-
-  spdf_check <- build_cfrk_station_compositions(
-    df_obs = d1_meta$df_observations_D1,
-    df_centraline = d1_meta$df_centraline,
-    threshold = threshold,
-    zero_eps = cp$zero_eps,
-    crs_epsg = cp$crs_epsg
-  )
-  cent_codes <- as.character(d1_meta$df_centraline$air_quality_station_nat_code)
-  if (!identical(as.character(spdf_check$stationid), cent_codes)) {
-    stop("Station ordering mismatch between build_cfrk_station_compositions() and df_centraline.")
-  }
+  sh_ids <- as.character(e_sh$sh_area_north_geocoord$id_area)
 
   if (length(pending_reps) > 0L) {
-    n_workers <- min(12L, as.integer(cfg$cv_workers), length(pending_reps))
+    eff_workers <- min(as.integer(n_workers), length(pending_reps))
     cat(sprintf("[CFRK boot] Running %d replicate(s) on %d PSOCK worker(s)...\n",
-                length(pending_reps), n_workers))
+                length(pending_reps), eff_workers))
     proj_root <- cfg$project_root
 
-    worker_init <- function(proj_root, baus_rds_path, d1_meta_path, sh_area_path, cp, threshold) {
+    worker_init <- function(proj_root, baus_rds_path, d0_meta_path, sh_area_path, cp, threshold) {
       suppressPackageStartupMessages({
         library(FRK)
         library(sf)
@@ -69,36 +58,43 @@ run_cfrk_boot <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb, resume = TR
 
       cache <- new.env(parent = globalenv())
       cache$baus_obj <- readRDS(baus_rds_path)
-      d1_w <- readRDS(d1_meta_path)
-      cache$spdf_full <- build_cfrk_station_compositions(
-        df_obs = d1_w$df_observations_D1,
-        df_centraline = d1_w$df_centraline,
-        threshold = threshold,
-        zero_eps = cp$zero_eps,
-        crs_epsg = cp$crs_epsg
-      )
+      d0_w <- readRDS(d0_meta_path)
+      cache$df_centraline <- d0_w$df_centraline
+      cache$station_codes <- as.character(d0_w$df_centraline$air_quality_station_nat_code)
       e_sh_w <- new.env(parent = emptyenv())
       load(sh_area_path, envir = e_sh_w)
       cache$comuni_utm <- sf::st_transform(e_sh_w$sh_area_north_geocoord, cp$crs_epsg)
+      cache$threshold <- threshold
       assign(".cfrk_boot_cache", cache, envir = .GlobalEnv)
       TRUE
     }
 
-    worker_boot_fn <- function(b, boot_idxs_loc, cfrk_boot_dir, cp) {
+    worker_boot_fn <- function(b, boot_dir, cfrk_boot_dir, cp) {
       t_b <- proc.time()[[3L]]
       cache <- get(".cfrk_boot_cache", envir = .GlobalEnv)
-      baus_obj <- cache$baus_obj
-      spdf_full <- cache$spdf_full
-      comuni_utm <- cache$comuni_utm
+      rep_data <- readRDS(file.path(boot_dir, sprintf("rep_%03d", b), "rep_trim_data.rds"))
 
-      idx_st <- as.integer(boot_idxs_loc[[b]])
-      data_spdf_b <- spdf_full[idx_st, ]
+      df_cent_uniq <- cache$df_centraline[rep_data$uniq_idx, , drop = FALSE]
+      spdf_uniq <- build_cfrk_station_compositions(
+        df_obs = rep_data$df_obs_trim_uniq,
+        df_centraline = df_cent_uniq,
+        threshold = cache$threshold,
+        zero_eps = cp$zero_eps,
+        crs_epsg = cp$crs_epsg
+      )
+
+      target_codes <- cache$station_codes[rep_data$idx_st]
+      idx_expand <- match(target_codes, as.character(spdf_uniq$stationid))
+      if (anyNA(idx_expand)) {
+        stop("CFRK bootstrap station matching failure in replicate ", b)
+      }
+      data_spdf_b <- spdf_uniq[idx_expand, ]
 
       fit_res <- fit_predict_cfrk_single(
         data_spdf = data_spdf_b,
-        GridBAUs = baus_obj$GridBAUs,
-        basis = baus_obj$basis,
-        comuni_utm = comuni_utm,
+        GridBAUs = cache$baus_obj$GridBAUs,
+        basis = cache$baus_obj$basis,
+        comuni_utm = cache$comuni_utm,
         n_em = cp$n_em,
         tol = cp$tol,
         obs_fs = cp$obs_fs,
@@ -109,26 +105,26 @@ run_cfrk_boot <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb, resume = TR
 
       elapsed_b <- proc.time()[[3L]] - t_b
       rep_obj <- list(
-        replicate = as.integer(b),
-        n_stations_boot = length(idx_st),
-        n_stations_unique = length(unique(idx_st)),
-        id_area = as.character(fit_res$df_exc_prob$id_area),
-        prob = as.numeric(fit_res$df_exc_prob$z),
-        beta_hat = fit_res$beta_hat,
-        elapsed = elapsed_b
+        replicate         = as.integer(b),
+        n_stations_boot   = length(rep_data$idx_st),
+        n_stations_unique = length(rep_data$uniq_idx),
+        id_area           = as.character(fit_res$df_exc_prob$id_area),
+        prob              = as.numeric(fit_res$df_exc_prob$z),
+        beta_hat          = fit_res$beta_hat,
+        elapsed           = elapsed_b
       )
-      saveRDS(rep_obj, file = file.path(cfrk_boot_dir, sprintf("cfrk_boot_rep_%02d.rds", b)))
-      list(replicate = b, elapsed = elapsed_b, n_stations = length(idx_st))
+      saveRDS(rep_obj, file = file.path(cfrk_boot_dir, sprintf("cfrk_boot_rep_%03d.rds", b)))
+      list(replicate = b, elapsed = elapsed_b, n_stations = length(rep_data$idx_st))
     }
 
-    cl <- parallel::makePSOCKcluster(n_workers)
+    cl <- parallel::makePSOCKcluster(eff_workers)
     on.exit(parallel::stopCluster(cl), add = TRUE)
-    parallel::clusterCall(cl, worker_init, proj_root, baus_rds_path, d1_meta_path, sh_area_path, cp, threshold)
+    parallel::clusterCall(cl, worker_init, proj_root, baus_rds_path, d0_meta_path, sh_area_path, cp, threshold)
     parallel::parLapplyLB(
       cl,
       pending_reps,
       worker_boot_fn,
-      boot_idxs_loc = boot_idxs_loc,
+      boot_dir = boot_dir,
       cfrk_boot_dir = cfrk_boot_dir,
       cp = cp
     )
@@ -141,7 +137,7 @@ run_cfrk_boot <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb, resume = TR
 
   prob_matrix <- matrix(NA_real_, nrow = B, ncol = length(sh_ids))
   colnames(prob_matrix) <- sh_ids
-  rownames(prob_matrix) <- sprintf("b%02d", seq_len(B))
+  rownames(prob_matrix) <- sprintf("b%03d", seq_len(B))
   rep_times <- numeric(B)
 
   for (b in seq_len(B)) {
@@ -163,9 +159,9 @@ run_cfrk_boot <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb, resume = TR
 
   agg_out <- list(
     prob_matrix = prob_matrix,
-    prob_list = prob_list,
-    id_area = sh_ids,
-    B = B,
+    prob_list   = prob_list,
+    id_area     = sh_ids,
+    B           = B,
     rep_elapsed = rep_times
   )
   saveRDS(agg_out, file = file.path(cfrk_boot_dir, "cfrk_boot_exc_probs.rds"))

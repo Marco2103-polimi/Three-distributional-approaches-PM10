@@ -197,7 +197,7 @@ evaluate_cfrk_cv_p45 <- function(cfg,
 generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
   ensure_dir(cv_dir)
   ensure_dir(fig_dir_supp)
-  tbl_dir <- file.path(dirname(fig_dir_supp), "extra", "wilcoxon_tables")
+  tbl_dir <- file.path(fig_dir_supp, "wilcoxon_tables")
   ensure_dir(tbl_dir)
 
   model_files <- c(
@@ -274,4 +274,66 @@ generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
   cat("Step 05 [Wilcoxon Bonf.]: Saved 2x2 table:", supp_pdf, "\n")
   cat("Step 05 [Wilcoxon Bonf.]: Saved CSV table:", csv_path, "\n")
   invisible(list(table = all_tbl, plots = plots, supp_pdf = supp_pdf, csv_path = csv_path))
+}
+
+generate_cv_summary_table <- function(cv_dir, fig_dir_supp) {
+  ensure_dir(cv_dir)
+  ensure_dir(fig_dir_supp)
+
+  method_specs <- list(
+    list(method = "Empirical", main = "fold_metrics_Empirical.rds", p45 = "fold_metrics_Empirical_p45.rds"),
+    list(method = "UBK",       main = "fold_metrics_UBK.rds",       p45 = "fold_metrics_UBK_p45.rds"),
+    list(method = "Frechet",   main = "fold_metrics_Frechet.rds",   p45 = "fold_metrics_Frechet_p45.rds"),
+    list(method = "CFRK",      main = "fold_metrics_CFRK.rds",      p45 = "fold_metrics_CFRK_p45.rds"),
+    list(method = "MQSR",      main = "fold_metrics_MQSR.rds",      p45 = "fold_metrics_MQSR_p45.rds"),
+    list(method = "BSA-FRK",   main = "fold_metrics_BSA_FRK.rds",   p45 = "fold_metrics_BSA_FRK_p45.rds")
+  )
+
+  calc_stats <- function(x) {
+    x <- as.numeric(x)
+    x <- x[is.finite(x)]
+    if (length(x) == 0L) return(c(mean = NA_real_, median = NA_real_, sd = NA_real_))
+    c(mean = mean(x), median = stats::median(x), sd = stats::sd(x))
+  }
+
+  rows <- list()
+  for (sp in method_specs) {
+    f_main <- file.path(cv_dir, sp$main)
+    if (!file.exists(f_main)) next
+    dm <- readRDS(f_main)
+    f_p45 <- file.path(cv_dir, sp$p45)
+    dp <- if (file.exists(f_p45)) readRDS(f_p45) else NULL
+
+    s_p   <- calc_stats(dm$RMSE_p)
+    s_p45 <- if (!is.null(dp)) calc_stats(dp$RMSE_p45) else c(mean = NA_real_, median = NA_real_, sd = NA_real_)
+    s_q95 <- calc_stats(dm$RMSE_q95)
+    s_w2  <- calc_stats(dm$W2)
+    s_cr  <- calc_stats(dm$CRPS)
+
+    rows[[length(rows) + 1L]] <- data.frame(
+      method          = sp$method,
+      RMSE_p_mean     = s_p[["mean"]],   RMSE_p_median   = s_p[["median"]],   RMSE_p_sd   = s_p[["sd"]],
+      RMSE_p45_mean   = s_p45[["mean"]], RMSE_p45_median = s_p45[["median"]], RMSE_p45_sd = s_p45[["sd"]],
+      RMSE_q95_mean   = s_q95[["mean"]], RMSE_q95_median = s_q95[["median"]], RMSE_q95_sd = s_q95[["sd"]],
+      W2_mean         = s_w2[["mean"]],  W2_median       = s_w2[["median"]],  W2_sd       = s_w2[["sd"]],
+      CRPS_mean       = s_cr[["mean"]],  CRPS_median     = s_cr[["median"]],  CRPS_sd     = s_cr[["sd"]],
+      stringsAsFactors = FALSE
+    )
+  }
+
+  if (length(rows) == 0L) {
+    stop("No fold_metrics_*.rds files found in ", cv_dir)
+  }
+
+  summary_df <- do.call(rbind, rows)
+  rownames(summary_df) <- NULL
+  csv_path <- file.path(cv_dir, "cv_summary_mean_median_sd.csv")
+  write.csv(summary_df, file = csv_path, row.names = FALSE)
+
+  pdf_path <- file.path(fig_dir_supp, "fig_supp_cv_summary_table.pdf")
+  plot_cv_summary_table(summary_df = summary_df, out_path = pdf_path)
+
+  cat("Step 05 [CV Summary Table]: Saved figure:", pdf_path, "\n")
+  cat("Step 05 [CV Summary Table]: Saved CSV:", csv_path, "\n")
+  invisible(list(summary = summary_df, pdf_path = pdf_path, csv_path = csv_path))
 }

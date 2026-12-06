@@ -47,7 +47,7 @@ struct MQSROptions {
     int verbose = 1;
 };
 
-// CLI option overrides shared by mqsr_fit / mqsr_cv / mqsr_boot
+// CLI option overrides shared by mqsr_fit / mqsr_cv
 template <typename ArgMap> MQSROptions options_from_args(const ArgMap& args) {
     auto get = [&](const std::string& k, double d) {
         auto it = args.find(k);

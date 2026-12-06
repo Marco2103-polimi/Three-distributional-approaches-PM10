@@ -3,17 +3,18 @@ evaluate_mqsr_boot <- function(cfg,
                                resume = TRUE,
                                n_workers = min(12L, as.integer(cfg$cv_workers))) {
   B <- as.integer(cfg$boot_params$B)
-  f_paths <- file.path(boot_dir, sprintf("f_all_%d.csv", seq_len(B) - 1L))
-  b_paths <- file.path(boot_dir, sprintf("beta_all_%d.csv", seq_len(B) - 1L))
+  rep_dirs <- file.path(boot_dir, sprintf("rep_%03d", seq_len(B)))
+  f_paths <- file.path(rep_dirs, "f_all.csv")
+  b_paths <- file.path(rep_dirs, "beta_all.csv")
   missing_in <- which(!file.exists(f_paths) | !file.exists(b_paths))
   if (length(missing_in) > 0L) {
-    stop("Missing MQSR bootstrap fit CSV(s) for 1-based replicate(s): ", paste(missing_in, collapse = ", "))
+    stop("Missing MQSR bootstrap fit CSV(s) for replicate(s): ", paste(missing_in, collapse = ", "))
   }
 
   mqsr_boot_dir <- file.path(boot_dir, "mqsr")
   ensure_dir(mqsr_boot_dir)
 
-  rep_files <- file.path(mqsr_boot_dir, sprintf("mqsr_boot_rep_%02d.rds", seq_len(B)))
+  rep_files <- file.path(mqsr_boot_dir, sprintf("mqsr_boot_rep_%03d.rds", seq_len(B)))
   pending_reps <- if (isTRUE(resume)) which(!file.exists(rep_files)) else seq_len(B)
 
   cat(sprintf("=== Step 06 [MQSR]: Evaluating %d/%d pending bootstrap replicates ===\n",
@@ -26,10 +27,6 @@ evaluate_mqsr_boot <- function(cfg,
   sh_area <- e_sh$sh_area_north_geocoord
   sh_ids <- as.character(sh_area$id_area)
   showcase_map <- resolve_boot_showcase_map(cfg, sh_area)
-  muni_targets <- compute_municipal_trim_targets(cfg)
-  if (!identical(as.character(muni_targets$id_area), sh_ids)) {
-    stop("muni_targets$id_area does not match sh_area_north_geocoord$id_area.")
-  }
 
   if (length(pending_reps) > 0L) {
     eff_workers <- min(as.integer(n_workers), length(pending_reps))
@@ -44,8 +41,7 @@ evaluate_mqsr_boot <- function(cfg,
     alt_eval_path <- file.path(cfg$paths$covariates, "altitude_northitaly_eval.csv")
 
     worker_init <- function(proj_root, mesh_rds_path, eval_pts_path, nodes_areas_path,
-                            dens_eval_path, alt_eval_path, sh_ids, muni_targets,
-                            showcase_map, cfg) {
+                            dens_eval_path, alt_eval_path, sh_ids, showcase_map, cfg) {
       suppressPackageStartupMessages({
         library(fdaPDE)
         library(quadprog)
@@ -81,7 +77,6 @@ evaluate_mqsr_boot <- function(cfg,
       cache$X_eval <- X_eval
       cache$q <- ncol(X_eval)
       cache$sh_ids <- sh_ids
-      cache$muni_targets <- muni_targets
       cache$showcase_map <- showcase_map
       cache$showcase_ids <- vapply(showcase_map, function(s) as.character(s$id_area), character(1))
       cache$cfg <- cfg
@@ -100,15 +95,21 @@ evaluate_mqsr_boot <- function(cfg,
       neval <- cache$neval
       q <- cache$q
       sh_ids <- cache$sh_ids
-      muni_targets <- cache$muni_targets
       showcase_map <- cache$showcase_map
       showcase_ids <- cache$showcase_ids
       thr_orig <- cfg$exceedance_threshold
       idx95 <- which(abs(alphas - cfg$target_quantile) < 1e-9)
 
-      f_vec <- read.csv(file.path(boot_dir, sprintf("f_all_%d.csv", b - 1L)), header = FALSE)$V1
+      rep_dir <- file.path(boot_dir, sprintf("rep_%03d", b))
+      rep_data <- readRDS(file.path(rep_dir, "rep_trim_data.rds"))
+      muni_targets <- rep_data$muni_targets
+      if (!identical(as.character(muni_targets$id_area), sh_ids)) {
+        stop("muni_targets$id_area mismatch in replicate ", b)
+      }
+
+      f_vec <- read.csv(file.path(rep_dir, "f_all.csv"), header = FALSE)$V1
       beta_vec <- suppressWarnings(
-        read.csv(file.path(boot_dir, sprintf("beta_all_%d.csv", b - 1L)), header = FALSE)$V1
+        read.csv(file.path(rep_dir, "beta_all.csv"), header = FALSE)$V1
       )
 
       mat_qe <- matrix(NA_real_, nrow = neval, ncol = h)
@@ -177,15 +178,15 @@ evaluate_mqsr_boot <- function(cfg,
 
       elapsed_b <- proc.time()[[3L]] - t_b
       rep_obj <- list(
-        replicate = as.integer(b),
-        id_area = sh_ids,
-        prob = prob_dens,
+        replicate           = as.integer(b),
+        id_area             = sh_ids,
+        prob                = prob_dens,
         prob_from_quantiles = prob_quant,
-        q95 = q95_vec,
-        showcase_densities = showcase_dens,
-        elapsed = elapsed_b
+        q95                 = q95_vec,
+        showcase_densities  = showcase_dens,
+        elapsed             = elapsed_b
       )
-      saveRDS(rep_obj, file = file.path(mqsr_boot_dir, sprintf("mqsr_boot_rep_%02d.rds", b)))
+      saveRDS(rep_obj, file = file.path(mqsr_boot_dir, sprintf("mqsr_boot_rep_%03d.rds", b)))
       list(replicate = b, elapsed = elapsed_b)
     }
 
@@ -194,7 +195,7 @@ evaluate_mqsr_boot <- function(cfg,
     parallel::clusterCall(
       cl, worker_init,
       proj_root, mesh_rds_path, eval_pts_path, nodes_areas_path,
-      dens_eval_path, alt_eval_path, sh_ids, muni_targets, showcase_map, cfg
+      dens_eval_path, alt_eval_path, sh_ids, showcase_map, cfg
     )
     parallel::parLapplyLB(
       cl,
@@ -217,9 +218,9 @@ evaluate_mqsr_boot <- function(cfg,
   colnames(prob_matrix) <- sh_ids
   colnames(prob_quant_matrix) <- sh_ids
   colnames(q95_matrix) <- sh_ids
-  rownames(prob_matrix) <- sprintf("b%02d", seq_len(B))
-  rownames(prob_quant_matrix) <- sprintf("b%02d", seq_len(B))
-  rownames(q95_matrix) <- sprintf("b%02d", seq_len(B))
+  rownames(prob_matrix) <- sprintf("b%03d", seq_len(B))
+  rownames(prob_quant_matrix) <- sprintf("b%03d", seq_len(B))
+  rownames(q95_matrix) <- sprintf("b%03d", seq_len(B))
   rep_times <- numeric(B)
 
   showcase_names <- names(showcase_map)
@@ -277,7 +278,7 @@ evaluate_mqsr_boot <- function(cfg,
   )
 
   stats_q95 <- data.frame(
-    id_area = sh_ids,
+    id_area  = sh_ids,
     mean_q95 = colMeans(q95_matrix),
     sd_q95   = apply(q95_matrix, 2L, stats::sd),
     var_q95  = apply(q95_matrix, 2L, stats::var),
