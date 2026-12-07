@@ -5,6 +5,8 @@ log/
 original-project-copy/
 paper.md
 R/extra/
+R/experimental/
+cpp/src/experimental_gcv/
 run_extra_analyses.R
 .Rhistory
 .RData

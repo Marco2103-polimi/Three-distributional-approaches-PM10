@@ -18,7 +18,6 @@ build_northitaly_map <- function(sh_area,
       axis.text = ggplot2::element_blank(),
       axis.ticks = ggplot2::element_blank()
     ) +
-    ggplot2::ggtitle(title_str) +
     ggplot2::geom_sf(
       ggplot2::aes(fill = fill_val),
       color = if (is.na(border_color)) NA else border_color,
@@ -27,6 +26,10 @@ build_northitaly_map <- function(sh_area,
       na.rm = TRUE
     ) +
     fill_scale
+
+  if (!is.null(title_str)) {
+    p <- p + ggplot2::ggtitle(title_str)
+  }
 
   if (isTRUE(hide_legend)) {
     p <- p + ggplot2::theme(legend.position = "none")
@@ -278,7 +281,13 @@ plot_cv_showcase_densities <- function(plot_data_list, out_path) {
   invisible(out_path)
 }
 
-add_city_highlights <- function(p, sh_area, target_cities, label_anchors) {
+add_city_highlights <- function(p,
+                                sh_area,
+                                target_cities,
+                                label_anchors,
+                                label_size = 3.2,
+                                border_linewidth = 0.75,
+                                arrow_linewidth = 0.55) {
   hl_sf <- sh_area[as.character(sh_area$COMUNE) %in% target_cities, , drop = FALSE]
   if (nrow(hl_sf) == 0L) {
     return(p)
@@ -305,15 +314,15 @@ add_city_highlights <- function(p, sh_area, target_cities, label_anchors) {
       data = hl_geo,
       fill = NA,
       color = "black",
-      linewidth = 0.75,
+      linewidth = border_linewidth,
       inherit.aes = FALSE
     ) +
     ggplot2::geom_segment(
       data = df_ann,
       ggplot2::aes(x = x_lbl, y = y_lbl, xend = x_end, yend = y_end),
       color = "black",
-      linewidth = 0.55,
-      arrow = grid::arrow(length = grid::unit(0.16, "cm"), type = "closed"),
+      linewidth = arrow_linewidth,
+      arrow = grid::arrow(length = grid::unit(0.18, "cm"), type = "closed"),
       inherit.aes = FALSE
     ) +
     ggplot2::geom_label(
@@ -322,9 +331,9 @@ add_city_highlights <- function(p, sh_area, target_cities, label_anchors) {
       fill = "white",
       color = "black",
       fontface = "bold",
-      size = 3.2,
-      linewidth = 0.35,
-      label.padding = grid::unit(0.18, "lines"),
+      size = label_size,
+      linewidth = 0.4,
+      label.padding = grid::unit(0.22, "lines"),
       inherit.aes = FALSE
     )
 }
@@ -335,10 +344,13 @@ add_who_city_highlights <- function(p, sh_area) {
     sh_area = sh_area,
     target_cities = c("Torino", "Milano", "Modena"),
     label_anchors = list(
-      "Torino" = c(x = 6.75, y = 44.10),
+      "Torino" = c(x = 7.05, y = 44.08),
       "Milano" = c(x = 8.65, y = 46.85),
-      "Modena" = c(x = 10.95, y = 43.82)
-    )
+      "Modena" = c(x = 11.00, y = 43.82)
+    ),
+    label_size = 5.0,
+    border_linewidth = 0.9,
+    arrow_linewidth = 0.65
   )
 }
 
@@ -350,8 +362,9 @@ add_showcase_city_highlights <- function(p, sh_area) {
     label_anchors = list(
       "Imperia"     = c(x = 6.80, y = 43.85),
       "Parma"       = c(x = 10.40, y = 43.82),
-      "Montichiari" = c(x = 9.35, y = 46.88)
-    )
+      "Montichiari" = c(x = 10.75, y = 46.88)
+    ),
+    label_size = 4.2
   )
 }
 
@@ -415,8 +428,11 @@ plot_cv_boxplots_2x2 <- function(fold_metrics_list, out_path) {
   exc_order  <- c("Empirical", "UBK", "Frechet", "CFRK", "MQSR", "BSA-FRK")
   dist_order <- c("Empirical", "Frechet", "MQSR", "BSA-FRK")
 
-  paper_theme <- ggplot2::theme_minimal(base_size = 18) +
+  paper_theme <- ggplot2::theme_minimal(base_size = 22) +
     ggplot2::theme(
+      axis.title.y = ggplot2::element_text(size = 24, color = "black", margin = ggplot2::margin(r = 8)),
+      axis.text.x = ggplot2::element_text(size = 17.5, color = "black"),
+      axis.text.y = ggplot2::element_text(size = 19, color = "black"),
       axis.ticks.x = ggplot2::element_blank(),
       legend.position = "none"
     )
@@ -452,8 +468,8 @@ plot_cv_boxplots_2x2 <- function(fold_metrics_list, out_path) {
     filename = out_path,
     plot = combined,
     device = "png",
-    width = 14,
-    height = 10,
+    width = 16,
+    height = 10.5,
     dpi = 300,
     bg = "white"
   )
@@ -605,7 +621,7 @@ plot_exceedance_days_multi <- function(sh_area,
     p <- p + ggplot2::geom_sf(
       data = stations_geo,
       color = "black",
-      size = 0.9,
+      size = 1.65,
       shape = 16,
       inherit.aes = FALSE
     )
@@ -614,22 +630,22 @@ plot_exceedance_days_multi <- function(sh_area,
   p <- p +
     ggplot2::facet_wrap(~ Method, ncol = length(avail)) +
     ggplot2::scale_x_continuous(
-      breaks = seq(7, 14, by = 1),
-      labels = paste0(seq(7, 14, by = 1), "\u00B0E")
+      breaks = seq(7, 13, by = 2),
+      labels = paste0(seq(7, 13, by = 2), "\u00B0E")
     ) +
     ggplot2::scale_y_continuous(
-      breaks = seq(44, 47, by = 0.5),
-      labels = paste0(format(seq(44, 47, by = 0.5), nsmall = 1), "\u00B0N")
+      breaks = seq(44, 47, by = 1),
+      labels = paste0(format(seq(44, 47, by = 1), nsmall = 1), "\u00B0N")
     ) +
-    ggplot2::theme_bw(base_size = 11) +
+    ggplot2::theme_bw(base_size = 12) +
     ggplot2::theme(
       strip.background = ggplot2::element_rect(fill = "#B3B3B3", color = NA),
-      strip.text = ggplot2::element_text(size = 14, face = "bold", color = "black"),
+      strip.text = ggplot2::element_text(size = 20, face = "bold", color = "black", margin = ggplot2::margin(t = 5, b = 5)),
       panel.border = ggplot2::element_rect(color = "grey80", fill = NA, linewidth = 0.5),
       panel.grid.major = ggplot2::element_line(color = "grey90", linewidth = 0.35),
       panel.grid.minor = ggplot2::element_blank(),
       axis.title = ggplot2::element_blank(),
-      axis.text = ggplot2::element_text(size = 9, color = "grey30"),
+      axis.text = ggplot2::element_text(size = 13, color = "black"),
       axis.ticks = ggplot2::element_blank(),
       legend.position = "none"
     )
@@ -638,8 +654,8 @@ plot_exceedance_days_multi <- function(sh_area,
     filename = out_path,
     plot = p,
     device = "png",
-    width = 5.2 * length(avail),
-    height = 4.3,
+    width = 5.6 * length(avail),
+    height = 5.0,
     dpi = 300,
     bg = "white",
     limitsize = FALSE
@@ -676,37 +692,43 @@ plot_compliance_agreement_trafficlight <- function(sh_area,
   status_fct <- factor(status, levels = status_levels)
 
   counts <- table(status_fct)
-  sub_str <- sprintf(
-    "%s | All compliant: %d | Disagreement: %d | All non-compliant: %d",
-    paste(avail, collapse = " vs "),
-    as.integer(counts[["All compliant"]]),
-    as.integer(counts[["Disagreement"]]),
-    as.integer(counts[["All non-compliant"]])
-  )
 
   p <- build_northitaly_map(
     sh_area = sh_area,
     values_vec = status_fct,
-    title_str = bquote(bold("Compliance agreement (>" ~ .(days_limit) ~ "days >" ~ .(threshold) ~ mu * g / m^3 * ")")),
+    title_str = NULL,
     fill_scale = ggplot2::scale_fill_manual(
       values = c(
-        "All compliant"     = "#2b9e4b",
-        "Disagreement"      = "#f2c12e",
-        "All non-compliant" = "#d7191c"
+        "All compliant"     = "#339933",
+        "Disagreement"      = "#ebdb34",
+        "All non-compliant" = "darkred"
+      ),
+      breaks = status_levels,
+      labels = c(
+        expression("Full agreement " * italic("below") * " threshold"),
+        expression("Partial agreement " * italic("below") * " or " * italic("above") * " threshold"),
+        expression("Full agreement " * italic("above") * " threshold")
       ),
       drop = FALSE,
       na.value = "transparent",
-      name = ""
-    )
+      name = NULL
+    ),
+    show_legend = TRUE
   ) +
-    ggplot2::labs(subtitle = sub_str) +
     ggplot2::theme(
-      plot.subtitle = ggplot2::element_text(size = 10, hjust = 0.5),
-      legend.position = "bottom"
+      legend.position = c(0.01, 0.99),
+      legend.justification = c(0, 1),
+      legend.text = ggplot2::element_text(size = 14, hjust = 0),
+      legend.background = ggplot2::element_rect(fill = NA, color = NA),
+      legend.key.size = grid::unit(0.55, "cm"),
+      legend.spacing.y = grid::unit(0.08, "cm")
+    ) +
+    ggplot2::guides(
+      fill = ggplot2::guide_legend(ncol = 1L)
     )
   p <- add_showcase_city_highlights(p, sh_area)
 
-  ggplot2::ggsave(filename = out_path, plot = p, device = "png", width = 10, height = 7, dpi = 300, bg = "white")
+  ggplot2::ggsave(filename = out_path, plot = p, device = "png", width = 10, height = 6.8, dpi = 300, bg = "white")
   invisible(list(plot = p, counts = counts, status = status_fct))
 }
 
@@ -807,6 +829,7 @@ plot_who_short_term_multi <- function(sh_area,
                                       who_short_list,
                                       out_path,
                                       model_order = c("MQSR", "BSA-FRK")) {
+  suppressPackageStartupMessages(requireNamespace("sf", quietly = TRUE))
   ensure_dir(dirname(out_path))
   avail <- model_order[model_order %in% names(who_short_list)]
   if (length(avail) == 0L) {
@@ -823,45 +846,65 @@ plot_who_short_term_multi <- function(sh_area,
   )
   sh_ids <- as.character(sh_area$id_area)
 
-  panels <- lapply(avail, function(m) {
+  sh_list <- lapply(avail, function(m) {
     df_m <- who_short_list[[m]]
     raw_vals <- as.character(df_m$who_target[match(sh_ids, as.character(df_m$id_area))])
     raw_vals[raw_vals == "> 150 (Oltre IT1)"] <- "> 150 (Above IT1)"
-    vals <- factor(raw_vals, levels = names(cols_who_st), ordered = TRUE)
-    p_panel <- build_northitaly_map(
-      sh_area = sh_area,
-      values_vec = vals,
-      title_str = m,
-      fill_scale = ggplot2::scale_fill_manual(
-        values = cols_who_st,
-        name = expression(bold("Target (" * mu * g / m^3 * ")")),
-        drop = FALSE,
-        na.value = "transparent"
-      ),
-      border_color = "gray35",
-      border_linewidth = 0.05,
-      show_legend = TRUE
-    ) +
-      ggplot2::theme(plot.title = ggplot2::element_text(hjust = 0.5, size = 13, face = "bold"))
-    add_who_city_highlights(p_panel, sh_area)
+    s <- sh_area
+    s$Method <- m
+    s$who_target_st <- factor(raw_vals, levels = names(cols_who_st), ordered = TRUE)
+    s
   })
+  sh_all <- do.call(rbind, sh_list)
+  sh_all$Method <- factor(sh_all$Method, levels = avail)
 
-  suppressPackageStartupMessages(requireNamespace("patchwork", quietly = TRUE))
-  combined <- patchwork::wrap_plots(panels, nrow = 1, guides = "collect") +
-    patchwork::plot_annotation(
-      title = "WHO targets on Q99",
-      theme = ggplot2::theme(
-        plot.title = ggplot2::element_text(size = 16, face = "bold", hjust = 0.5)
-      )
-    ) &
-    ggplot2::theme(legend.position = "right")
+  p <- ggplot2::ggplot(data = sh_all) +
+    ggplot2::geom_sf(
+      ggplot2::aes(fill = who_target_st),
+      color = "gray35",
+      linewidth = 0.05,
+      show.legend = TRUE,
+      na.rm = TRUE
+    ) +
+    ggplot2::scale_fill_manual(
+      values = cols_who_st,
+      name = expression(bold("Target (" * mu * g / m^3 * ")")),
+      drop = FALSE,
+      na.value = "transparent"
+    ) +
+    ggplot2::facet_wrap(~ Method, ncol = length(avail)) +
+    ggplot2::scale_x_continuous(
+      breaks = seq(7, 13, by = 2),
+      labels = paste0(seq(7, 13, by = 2), "\u00B0E")
+    ) +
+    ggplot2::scale_y_continuous(
+      breaks = seq(44, 47, by = 1),
+      labels = paste0(format(seq(44, 47, by = 1), nsmall = 1), "\u00B0N")
+    ) +
+    ggplot2::theme_bw(base_size = 12) +
+    ggplot2::theme(
+      strip.background = ggplot2::element_rect(fill = "#B3B3B3", color = NA),
+      strip.text = ggplot2::element_text(size = 20, face = "bold", color = "black", margin = ggplot2::margin(t = 5, b = 5)),
+      panel.border = ggplot2::element_rect(color = "grey80", fill = NA, linewidth = 0.5),
+      panel.grid.major = ggplot2::element_line(color = "grey90", linewidth = 0.35),
+      panel.grid.minor = ggplot2::element_blank(),
+      axis.title = ggplot2::element_blank(),
+      axis.text = ggplot2::element_text(size = 13, color = "black"),
+      axis.ticks = ggplot2::element_blank(),
+      legend.position = "right",
+      legend.title = ggplot2::element_text(size = 16, face = "bold"),
+      legend.text = ggplot2::element_text(size = 14.5),
+      legend.key.size = grid::unit(0.75, "cm"),
+      legend.spacing.y = grid::unit(0.18, "cm")
+    )
+  p <- add_who_city_highlights(p, sh_area)
 
   ggplot2::ggsave(
     filename = out_path,
-    plot = combined,
+    plot = p,
     device = "png",
-    width = 6.2 * length(panels) + 1.4,
-    height = 5.8,
+    width = 6.2 * length(avail) + 2.8,
+    height = 5.6,
     dpi = 300,
     bg = "white",
     limitsize = FALSE
