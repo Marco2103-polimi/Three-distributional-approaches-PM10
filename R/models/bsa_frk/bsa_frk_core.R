@@ -274,9 +274,12 @@ reconstruct_bsa_municipal_summaries <- function(score_mat,
   q99_vals <- numeric(n_com)
 
   showcase_specs <- cfg$showcase_municipalities
-  showcase_ids <- vapply(showcase_specs, function(s) as.character(s$id), character(1))
-  pdfs_showcase <- vector("list", length(showcase_specs))
-  names(pdfs_showcase) <- names(showcase_specs)
+  showcase2_specs <- cfg$showcase_2_municipalities
+  all_showcase_names <- union(names(showcase_specs), names(showcase2_specs))
+  all_showcase_specs <- c(showcase_specs, showcase2_specs)[all_showcase_names]
+  showcase_ids <- vapply(all_showcase_specs, function(s) as.character(s$id), character(1))
+  pdfs_showcase_all <- vector("list", length(all_showcase_specs))
+  names(pdfs_showcase_all) <- names(all_showcase_specs)
   n_show_pts <- cfg$density_params$n_points_pred_support
 
   suppressPackageStartupMessages({
@@ -326,12 +329,12 @@ reconstruct_bsa_municipal_summaries <- function(score_mat,
     id_i <- muni_targets$id_area[i]
     show_idx <- match(id_i, showcase_ids)
     if (!is.na(show_idx)) {
-      nm <- names(showcase_specs)[show_idx]
+      nm <- names(all_showcase_specs)[show_idx]
       supp_500 <- seq(q1_i, q99_i, length.out = n_show_pts)
       dens_500 <- stats::approx(x = x_grid, y = orig_dens, xout = supp_500, rule = 2)$y
-      pdfs_showcase[[nm]] <- list(
+      pdfs_showcase_all[[nm]] <- list(
         id_area = id_i,
-        color   = showcase_specs[[nm]]$color,
+        color   = all_showcase_specs[[nm]]$color,
         support = supp_500,
         density = dens_500,
         q1_trim = q1_i,
@@ -381,14 +384,18 @@ reconstruct_bsa_municipal_summaries <- function(score_mat,
     stringsAsFactors = FALSE
   )
 
+  pdfs_showcase   <- pdfs_showcase_all[names(showcase_specs)]
+  pdfs_showcase_2 <- if (length(showcase2_specs) > 0L) pdfs_showcase_all[names(showcase2_specs)] else NULL
+
   list(
-    df_exc_prob    = df_exc_50,
-    df_exc_days    = df_days_50,
-    df_exc_prob_45 = df_exc_45,
-    df_exc_days_45 = df_days_45,
-    df_q95         = df_q95,
-    df_who_short   = df_who_short,
-    pdfs_showcase  = pdfs_showcase
+    df_exc_prob     = df_exc_50,
+    df_exc_days     = df_days_50,
+    df_exc_prob_45  = df_exc_45,
+    df_exc_days_45  = df_days_45,
+    df_q95          = df_q95,
+    df_who_short    = df_who_short,
+    pdfs_showcase   = pdfs_showcase,
+    pdfs_showcase_2 = pdfs_showcase_2
   )
 }
 

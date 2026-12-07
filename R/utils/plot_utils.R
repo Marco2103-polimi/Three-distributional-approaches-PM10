@@ -360,11 +360,29 @@ add_showcase_city_highlights <- function(p, sh_area) {
     sh_area = sh_area,
     target_cities = c("Imperia", "Parma", "Montichiari"),
     label_anchors = list(
-      "Imperia"     = c(x = 6.80, y = 43.85),
+      "Imperia"     = c(x = 6.95, y = 43.85),
       "Parma"       = c(x = 10.40, y = 43.82),
-      "Montichiari" = c(x = 10.75, y = 46.88)
+      "Montichiari" = c(x = 11.45, y = 46.88)
     ),
-    label_size = 4.2
+    label_size = 5.5,
+    border_linewidth = 0.95,
+    arrow_linewidth = 0.70
+  )
+}
+
+add_showcase_2_city_highlights <- function(p, sh_area) {
+  add_city_highlights(
+    p = p,
+    sh_area = sh_area,
+    target_cities = c("Trento", "Parma", "Montichiari"),
+    label_anchors = list(
+      "Trento"      = c(x = 12.95, y = 46.68),
+      "Parma"       = c(x = 10.40, y = 43.82),
+      "Montichiari" = c(x = 11.45, y = 46.90)
+    ),
+    label_size = 5.5,
+    border_linewidth = 0.95,
+    arrow_linewidth = 0.70
   )
 }
 
@@ -668,7 +686,8 @@ plot_compliance_agreement_trafficlight <- function(sh_area,
                                                    out_path,
                                                    threshold = 50,
                                                    days_limit = 35,
-                                                   model_order = c("CFRK", "MQSR", "BSA-FRK")) {
+                                                   model_order = c("CFRK", "MQSR", "BSA-FRK"),
+                                                   highlight_fn = add_showcase_city_highlights) {
   ensure_dir(dirname(out_path))
   avail <- model_order[model_order %in% names(exc_days_list)]
   if (length(avail) < 2L) {
@@ -693,6 +712,8 @@ plot_compliance_agreement_trafficlight <- function(sh_area,
 
   counts <- table(status_fct)
 
+  north_outline <- sf::st_union(sf::st_make_valid(sh_area))
+
   p <- build_northitaly_map(
     sh_area = sh_area,
     values_vec = status_fct,
@@ -713,20 +734,29 @@ plot_compliance_agreement_trafficlight <- function(sh_area,
       na.value = "transparent",
       name = NULL
     ),
+    border_color = "gray45",
+    border_linewidth = 0.15,
     show_legend = TRUE
   ) +
+    ggplot2::geom_sf(
+      data = north_outline,
+      fill = NA,
+      color = "gray30",
+      linewidth = 0.22,
+      inherit.aes = FALSE
+    ) +
     ggplot2::theme(
       legend.position = c(0.01, 0.99),
       legend.justification = c(0, 1),
-      legend.text = ggplot2::element_text(size = 14, hjust = 0),
+      legend.text = ggplot2::element_text(size = 18, hjust = 0),
       legend.background = ggplot2::element_rect(fill = NA, color = NA),
-      legend.key.size = grid::unit(0.55, "cm"),
-      legend.spacing.y = grid::unit(0.08, "cm")
+      legend.key.size = grid::unit(0.72, "cm"),
+      legend.spacing.y = grid::unit(0.12, "cm")
     ) +
     ggplot2::guides(
       fill = ggplot2::guide_legend(ncol = 1L)
     )
-  p <- add_showcase_city_highlights(p, sh_area)
+  p <- highlight_fn(p, sh_area)
 
   ggplot2::ggsave(filename = out_path, plot = p, device = "png", width = 10, height = 6.8, dpi = 300, bg = "white")
   invisible(list(plot = p, counts = counts, status = status_fct))

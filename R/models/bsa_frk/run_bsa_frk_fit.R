@@ -91,6 +91,9 @@ run_bsa_frk_fit <- function(cfg) {
   saveRDS(summ$df_q95,         file = file.path(out_dir, "Q_95_areal.rds"))
   saveRDS(summ$df_who_short,   file = file.path(out_dir, "df_who_short.rds"))
   saveRDS(summ$pdfs_showcase,  file = file.path(out_dir, "pdfs_imperia_parma_montichiari.rds"))
+  if (!is.null(summ$pdfs_showcase_2)) {
+    saveRDS(summ$pdfs_showcase_2, file = file.path(out_dir, "pdfs_trento_parma_montichiari.rds"))
+  }
 
   elapsed <- proc.time()[[3L]] - t0
   cat(sprintf(

@@ -74,6 +74,11 @@ get_project_config <- function(project_root = NULL) {
       Parma       = list(id = "34027", coords = c(10.32700, 44.79400),  color = "#ebdb34"),
       Montichiari = list(id = "17113", coords = c(10.39799, 45.41317),  color = "darkred")
     ),
+    showcase_2_municipalities = list(
+      Trento      = list(id = "22205", coords = c(11.12108, 46.06787), color = "#339933"),
+      Parma       = list(id = "34027", coords = c(10.32700, 44.79400), color = "#ebdb34"),
+      Montichiari = list(id = "17113", coords = c(10.39799, 45.41317), color = "darkred")
+    ),
     cv_workers = 15L,
     cv_params = list(
       n_fold = 30L,

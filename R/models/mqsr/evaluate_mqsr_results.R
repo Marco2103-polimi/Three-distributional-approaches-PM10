@@ -195,7 +195,7 @@ evaluate_mqsr_results <- function(cfg,
   pdfs_comuni_out <- list(densities = pdfs_comuni, muni_targets = muni_targets)
   saveRDS(pdfs_comuni_out, file = file.path(out_dir, "pdfs_comuni.rds"))
 
-  # 7. Imperia, Parma, Montichiari local-support normalized densities [Q1_muni, Q99_muni]
+  # 7. Imperia, Parma, Montichiari + showcase-2 (Trento, Parma, Montichiari) local-support normalized densities
   pdfs_showcase <- reconstruct_local_trimmed_densities(
     target_specs = cfg$showcase_municipalities,
     area_avg = area_avg,
@@ -203,6 +203,14 @@ evaluate_mqsr_results <- function(cfg,
     cfg = cfg
   )
   saveRDS(pdfs_showcase, file = file.path(out_dir, "pdfs_imperia_parma_montichiari.rds"))
+
+  pdfs_showcase_2 <- reconstruct_local_trimmed_densities(
+    target_specs = cfg$showcase_2_municipalities,
+    area_avg = area_avg,
+    muni_targets = muni_targets,
+    cfg = cfg
+  )
+  saveRDS(pdfs_showcase_2, file = file.path(out_dir, "pdfs_trento_parma_montichiari.rds"))
 
   # 8. Supplementary metrics (45 ug/m^3 / 18 days and WHO short-term Q99 classification)
   df_exc_prob_45 <- data.frame(
@@ -252,11 +260,6 @@ evaluate_mqsr_results <- function(cfg,
     threshold = cfg$exceedance_threshold,
     days_limit = cfg$exceedance_days_limit
   )
-  plot_q95_map(
-    sh_area = sh_area_north_geocoord,
-    df_q95 = df_q95,
-    out_path = file.path(fig_dir_main, "fig_q95_comparison.png")
-  )
   plot_showcase_densities(
     densities_list = pdfs_showcase,
     out_path = file.path(fig_dir_main, "fig_densities_imperia_parma_montichiari.png")
@@ -286,6 +289,7 @@ evaluate_mqsr_results <- function(cfg,
     df_who_short = df_who_short,
     df_q95 = df_q95,
     pdfs_comuni = pdfs_comuni_out,
-    pdfs_showcase = pdfs_showcase
+    pdfs_showcase = pdfs_showcase,
+    pdfs_showcase_2 = pdfs_showcase_2
   ))
 }

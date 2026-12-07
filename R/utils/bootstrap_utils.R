@@ -17,13 +17,16 @@ resolve_boot_showcase_map <- function(cfg, sh_area) {
     }
     showcase_map[[nm]] <- list(id_area = sh_ids[hit[1L]], color = "black")
   }
-  for (nm in names(cfg$showcase_municipalities)) {
-    spec <- cfg$showcase_municipalities[[nm]]
-    id_str <- as.character(spec$id)
-    if (!(id_str %in% sh_ids)) {
-      stop("Showcase municipality '", nm, "' id_area=", id_str, " not found in sh_area_north_geocoord.")
+  for (spec_group in list(cfg$showcase_municipalities, cfg$showcase_2_municipalities)) {
+    for (nm in names(spec_group)) {
+      if (nm %in% names(showcase_map)) next
+      spec <- spec_group[[nm]]
+      id_str <- as.character(spec$id)
+      if (!(id_str %in% sh_ids)) {
+        stop("Showcase municipality '", nm, "' id_area=", id_str, " not found in sh_area_north_geocoord.")
+      }
+      showcase_map[[nm]] <- list(id_area = id_str, color = spec$color)
     }
-    showcase_map[[nm]] <- list(id_area = id_str, color = spec$color)
   }
   showcase_map
 }
