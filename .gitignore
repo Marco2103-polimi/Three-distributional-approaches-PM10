@@ -4,9 +4,8 @@ outputs/
 log/
 original-project-copy/
 paper.md
+note_differenze_implementazione.txt
 R/extra/
-R/experimental/
-cpp/src/experimental_gcv/
 run_extra_analyses.R
 .Rhistory
 .RData

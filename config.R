@@ -55,6 +55,10 @@ get_project_config <- function(project_root = NULL) {
     y_scale = 10,
     trim_alphas = c(0.01, 0.99),
     mqsr_alphas = seq(0.01, 0.99, by = 0.02),
+    mqsr_gcv = list(
+      log10_lambda_grid = seq(-8.0, -3.0, by = 0.25),
+      eps_power = -1.0
+    ),
     exceedance_threshold = 50,
     exceedance_days_limit = 35,
     supp_exceedance_threshold = 45,
@@ -62,8 +66,8 @@ get_project_config <- function(project_root = NULL) {
     target_quantile = 0.95,
     who_target_quantile = 0.99,
     density_params = list(
-      num_basis = 50L,
-      scale_sd_denom = 12,
+      num_basis = 30L,
+      scale_sd_denom = 8,
       lambda_reg = 5.0,
       n_points_support = 500L,
       n_points_pred_support = 500L,
@@ -74,18 +78,13 @@ get_project_config <- function(project_root = NULL) {
       Parma       = list(id = "34027", coords = c(10.32700, 44.79400),  color = "#ebdb34"),
       Montichiari = list(id = "17113", coords = c(10.39799, 45.41317),  color = "darkred")
     ),
-    showcase_2_municipalities = list(
-      Trento      = list(id = "22205", coords = c(11.12108, 46.06787), color = "#339933"),
-      Parma       = list(id = "34027", coords = c(10.32700, 44.79400), color = "#ebdb34"),
-      Montichiari = list(id = "17113", coords = c(10.39799, 45.41317), color = "darkred")
-    ),
     cv_workers = 15L,
     cv_params = list(
       n_fold = 30L,
       grid_n = c(10L, 10L),
       seed = 123L,
-      num_basis = 50L,
-      scale_sd_denom = 12,
+      num_basis = 30L,
+      scale_sd_denom = 8,
       lambda_reg = 5.0,
       n_points_support = 500L,
       n_points_pred_support = 500L,

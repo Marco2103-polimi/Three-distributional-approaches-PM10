@@ -10,7 +10,7 @@ Reproducible R and C++ pipeline for daily PM10 concentration modeling across Nor
   - `D0_raw/` — Original station geometries (`.gpkg`) and daily measurements (`.csv`).
   - `covariates/` — Station/grid covariates (`density`, `altitude`) and pre-extracted 1600 m CFRK/BSA-FRK BAU grid (`cfrk_grid_baus_1600m.rds`).
   - `geometries/` — FEM triangulation (`mesh_canotto_inla/`), municipal polygons (`sh_area_north_geocoord.RData`), evaluation grid (`EvalPoints_grid.rds`), and grid-to-municipality mapping (`df_nodesEval_areas_com.rds`).
-- `cpp/` — Standalone C++ CLI targets (`mqsr_trimming`, `mqsr_fit`, `mqsr_cv`) using bundled header-only `cpp/third_party/fdaPDE` (`pm10::MQSRStation` in `cpp/src/mqsr_station.hpp`) and system `Eigen3`.
+- `cpp/` — Standalone C++ CLI targets (`mqsr_trimming`, `mqsr_fit`, `mqsr_cv`) using bundled header-only `cpp/third_party/fdaPDE` (`pm10::MQSRStation` in `cpp/src/mqsr_station.hpp`, plus station-level GCV lambda selection `cpp/src/mqsr_gcv.hpp` in `mqsr_fit` and `mqsr_cv`) and system `Eigen3`.
 - `R/steps/` — Sequential pipeline steps (`01_prepare_D0.R` through `06_bootstrap_uq.R`).
 - `R/models/` — Core model implementations (`mqsr/`, `cfrk/`, `bsa_frk/`).
 - `R/utils/` — Shared helpers (I/O, covariates, WSL/Linux runner, QP density reconstruction & exceedance probability, plots, CV splits/trimming/metrics, bootstrap splits & MBD UQ).

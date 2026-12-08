@@ -13,6 +13,7 @@ util_files <- list.files(file.path(project_root, "R/utils"), pattern = "\\.R$", 
 for (f in sort(util_files)) source(f)
 
 source(file.path(project_root, "R/models/mqsr/run_mqsr_fit.R"))
+source(file.path(project_root, "R/models/mqsr/plot_mqsr_gcv.R"))
 source(file.path(project_root, "R/models/mqsr/evaluate_mqsr_results.R"))
 source(file.path(project_root, "R/models/mqsr/run_mqsr_cv.R"))
 source(file.path(project_root, "R/models/mqsr/evaluate_mqsr_cv.R"))

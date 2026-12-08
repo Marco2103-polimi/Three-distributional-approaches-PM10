@@ -273,10 +273,7 @@ reconstruct_bsa_municipal_summaries <- function(score_mat,
   q95_vals <- numeric(n_com)
   q99_vals <- numeric(n_com)
 
-  showcase_specs <- cfg$showcase_municipalities
-  showcase2_specs <- cfg$showcase_2_municipalities
-  all_showcase_names <- union(names(showcase_specs), names(showcase2_specs))
-  all_showcase_specs <- c(showcase_specs, showcase2_specs)[all_showcase_names]
+  all_showcase_specs <- cfg$showcase_municipalities
   showcase_ids <- vapply(all_showcase_specs, function(s) as.character(s$id), character(1))
   pdfs_showcase_all <- vector("list", length(all_showcase_specs))
   names(pdfs_showcase_all) <- names(all_showcase_specs)
@@ -384,18 +381,16 @@ reconstruct_bsa_municipal_summaries <- function(score_mat,
     stringsAsFactors = FALSE
   )
 
-  pdfs_showcase   <- pdfs_showcase_all[names(showcase_specs)]
-  pdfs_showcase_2 <- if (length(showcase2_specs) > 0L) pdfs_showcase_all[names(showcase2_specs)] else NULL
+  pdfs_showcase <- pdfs_showcase_all[names(all_showcase_specs)]
 
   list(
-    df_exc_prob     = df_exc_50,
-    df_exc_days     = df_days_50,
-    df_exc_prob_45  = df_exc_45,
-    df_exc_days_45  = df_days_45,
-    df_q95          = df_q95,
-    df_who_short    = df_who_short,
-    pdfs_showcase   = pdfs_showcase,
-    pdfs_showcase_2 = pdfs_showcase_2
+    df_exc_prob    = df_exc_50,
+    df_exc_days    = df_days_50,
+    df_exc_prob_45 = df_exc_45,
+    df_exc_days_45 = df_days_45,
+    df_q95         = df_q95,
+    df_who_short   = df_who_short,
+    pdfs_showcase  = pdfs_showcase
   )
 }
 

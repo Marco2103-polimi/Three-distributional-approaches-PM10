@@ -37,7 +37,6 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
   exc_days_45_list <- Filter(Negate(is.null), lapply(results_by_model, function(r) r$df_exc_days_45))
   who_short_list   <- Filter(Negate(is.null), lapply(results_by_model, function(r) r$df_who_short))
   dens_list        <- Filter(Negate(is.null), lapply(results_by_model, function(r) r$pdfs_showcase))
-  dens_list_2      <- Filter(Negate(is.null), lapply(results_by_model, function(r) r$pdfs_showcase_2))
 
   if (length(exc_days_list) > 0L) {
     plot_exceedance_days_multi(
@@ -63,15 +62,6 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
         as.integer(agree_res$counts[["Disagreement"]]),
         as.integer(agree_res$counts[["All non-compliant"]])
       ))
-
-      plot_compliance_agreement_trafficlight(
-        sh_area = sh_area_north_geocoord,
-        exc_days_list = exc_days_list,
-        out_path = file.path(cfg$paths$paper_figures_main, "fig_compliance_agreement_trafficlight_showcase2.png"),
-        threshold = cfg$exceedance_threshold,
-        days_limit = cfg$exceedance_days_limit,
-        highlight_fn = add_showcase_2_city_highlights
-      )
     }
   }
 
@@ -79,13 +69,6 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
     plot_showcase_densities_multi(
       densities_by_model = dens_list,
       out_path = file.path(cfg$paths$paper_figures_main, "fig_densities_imperia_parma_montichiari.png")
-    )
-  }
-
-  if (length(dens_list_2) > 0L) {
-    plot_showcase_densities_multi(
-      densities_by_model = dens_list_2,
-      out_path = file.path(cfg$paths$paper_figures_main, "fig_densities_trento_parma_montichiari.png")
     )
   }
 

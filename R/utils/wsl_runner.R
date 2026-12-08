@@ -40,6 +40,9 @@ ensure_cpp_binaries <- function(cfg, binary_name) {
     file.path(cpp_dir, "src", paste0(binary_name, ".cpp")),
     file.path(cpp_dir, "src", "mqsr_station.hpp")
   )
+  if (binary_name %in% c("mqsr_fit", "mqsr_cv")) {
+    src_files <- c(src_files, file.path(cpp_dir, "src", "mqsr_gcv.hpp"))
+  }
 
   needs_build <- !file.exists(bin_path)
   if (!needs_build) {
@@ -79,11 +82,15 @@ print_log_tail <- function(log_file, n_lines = 30L) {
 run_cpp_target <- function(cfg, binary_name, args_named, expected_outputs) {
   bin_path <- file.path(cfg$paths$cpp_dir, "build", binary_name)
   wsl_bin <- to_wsl_path(bin_path)
-  arg_flags <- paste(
-    sprintf("--%s '%s'", names(args_named), vapply(args_named, to_wsl_path, character(1))),
-    collapse = " "
-  )
-  exec_cmd <- paste(sprintf("'%s'", wsl_bin), arg_flags)
+  path_keys <- c("mesh-dir", "y", "locs", "X", "out-dir", "lambdas-file", "boot-idxs")
+  arg_flags <- vapply(names(args_named), function(k) {
+    val <- as.character(args_named[[k]])
+    if (k %in% path_keys && nzchar(val)) {
+      val <- to_wsl_path(val)
+    }
+    sprintf("--%s '%s'", k, val)
+  }, character(1))
+  exec_cmd <- paste(c(sprintf("'%s'", wsl_bin), arg_flags), collapse = " ")
 
   if (identical(cfg$cpp_mode, "manual")) {
     if (all(file.exists(expected_outputs))) {
@@ -119,7 +126,12 @@ run_cpp_target <- function(cfg, binary_name, args_named, expected_outputs) {
          paste(missing, collapse = ", "))
   }
 
-  if (file.exists(log_file)) unlink(log_file)
+  if (file.exists(log_file)) {
+    lines <- readLines(log_file, warn = FALSE)
+    chk <- grep("^\\[gcv-check\\]", lines, value = TRUE)
+    if (length(chk) > 0L) cat(paste(chk, collapse = "\n"), "\n")
+    unlink(log_file)
+  }
   invisible(TRUE)
 }
 
@@ -180,7 +192,10 @@ run_cpp_parallel_jobs <- function(cfg,
   tsv_lines <- vapply(pending_jobs, function(job) {
     a <- job$args_named
     boot_idxs_val <- if ("boot-idxs" %in% names(a) && nzchar(a[["boot-idxs"]])) to_wsl_path(a[["boot-idxs"]]) else "__NONE__"
-    rep_val <- if (!is.null(job$replicate)) as.character(job$replicate) else "__NONE__"
+    rep_val       <- if (!is.null(job$replicate)) as.character(job$replicate) else "__NONE__"
+    grid_val      <- if ("log10-lambda-grid" %in% names(a) && nzchar(a[["log10-lambda-grid"]])) as.character(a[["log10-lambda-grid"]]) else "__NONE__"
+    eps_val       <- if ("gcv-eps-power" %in% names(a) && nzchar(a[["gcv-eps-power"]])) as.character(a[["gcv-eps-power"]]) else "__NONE__"
+    write_fn_val  <- if ("write-fn" %in% names(a) && nzchar(a[["write-fn"]])) as.character(a[["write-fn"]]) else "__NONE__"
     paste(
       job$tag,
       to_wsl_path(a[["mesh-dir"]]),
@@ -190,6 +205,9 @@ run_cpp_parallel_jobs <- function(cfg,
       to_wsl_path(a[["out-dir"]]),
       boot_idxs_val,
       rep_val,
+      grid_val,
+      eps_val,
+      write_fn_val,
       sep = "\t"
     )
   }, character(1))
@@ -204,15 +222,16 @@ run_cpp_parallel_jobs <- function(cfg,
     "set -u",
     "IDX=\"$1\"",
     sprintf("LINE=\"$(sed -n \"${IDX}p\" '%s')\"", wsl_jobs_tsv),
-    "IFS=$'\\t' read -r TAG MESH_DIR Y_PATH LOCS_PATH X_PATH OUT_DIR BOOT_IDXS REPLICATE <<< \"$LINE\"",
+    "IFS=$'\\t' read -r TAG MESH_DIR Y_PATH LOCS_PATH X_PATH OUT_DIR BOOT_IDXS REPLICATE GRID_STR EPS_POW WRITE_FN <<< \"$LINE\"",
     sprintf("LOG_FILE='%s/%s_'\"${TAG}\"'.log'", wsl_log_dir, log_prefix),
     sprintf("PROGRESS_LOG='%s/%s_progress.log'", wsl_log_dir, log_prefix),
     "printf '[START] %s %s\\n' \"$TAG\" \"$(date '+%Y-%m-%d %H:%M:%S')\" >> \"$PROGRESS_LOG\"",
-    "if [ \"$BOOT_IDXS\" != \"__NONE__\" ]; then",
-    sprintf("  '%s' --mesh-dir \"$MESH_DIR\" --y \"$Y_PATH\" --locs \"$LOCS_PATH\" --X \"$X_PATH\" --boot-idxs \"$BOOT_IDXS\" --replicate \"$REPLICATE\" --out-dir \"$OUT_DIR\" > \"$LOG_FILE\" 2>&1", wsl_bin),
-    "else",
-    sprintf("  '%s' --mesh-dir \"$MESH_DIR\" --y \"$Y_PATH\" --locs \"$LOCS_PATH\" --X \"$X_PATH\" --out-dir \"$OUT_DIR\" > \"$LOG_FILE\" 2>&1", wsl_bin),
-    "fi",
+    "EXTRA_ARGS=()",
+    "if [ \"$BOOT_IDXS\" != \"__NONE__\" ]; then EXTRA_ARGS+=(--boot-idxs \"$BOOT_IDXS\" --replicate \"$REPLICATE\"); fi",
+    "if [ \"$GRID_STR\" != \"__NONE__\" ]; then EXTRA_ARGS+=(--log10-lambda-grid \"$GRID_STR\"); fi",
+    "if [ \"$EPS_POW\" != \"__NONE__\" ]; then EXTRA_ARGS+=(--gcv-eps-power \"$EPS_POW\"); fi",
+    "if [ \"$WRITE_FN\" != \"__NONE__\" ]; then EXTRA_ARGS+=(--write-fn \"$WRITE_FN\"); fi",
+    sprintf("'%s' --mesh-dir \"$MESH_DIR\" --y \"$Y_PATH\" --locs \"$LOCS_PATH\" --X \"$X_PATH\" --out-dir \"$OUT_DIR\" \"${EXTRA_ARGS[@]}\" > \"$LOG_FILE\" 2>&1", wsl_bin),
     "RC=$?",
     "if [ \"$RC\" -eq 0 ]; then",
     "  printf '[DONE]  %s %s\\n' \"$TAG\" \"$(date '+%Y-%m-%d %H:%M:%S')\" >> \"$PROGRESS_LOG\"",

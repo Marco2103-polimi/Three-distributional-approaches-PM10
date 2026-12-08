@@ -702,22 +702,6 @@ evaluate_all_boot_uq <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb) {
   old_supp_boot1 <- file.path(cfg$paths$paper_figures_supp, "fig_supp_boot_densities_imperia_parma_montichiari.png")
   if (file.exists(old_supp_boot1)) unlink(old_supp_boot1)
 
-  # Showcase-2 bootstrap densities (Trento, Parma, Montichiari) -> main
-  if (!is.null(cfg$showcase_2_municipalities) && all(names(cfg$showcase_2_municipalities) %in% names(mqsr_dens_obj$densities))) {
-    showcase_2_colors <- vapply(cfg$showcase_2_municipalities, function(s) s$color, character(1))
-    plot_boot_showcase_densities_colored(
-      mqsr_boot_dens = mqsr_dens_obj$densities,
-      bsa_boot_dens = bsa_dens_obj$densities,
-      point_dens = point_dens,
-      target_names = names(cfg$showcase_2_municipalities),
-      city_colors = showcase_2_colors,
-      threshold = cfg$exceedance_threshold,
-      out_path = file.path(cfg$paths$paper_figures_main, "fig_boot_densities_trento_parma_montichiari.png")
-    )
-    old_supp_boot2 <- file.path(cfg$paths$paper_figures_supp, "fig_supp_boot_densities_trento_parma_montichiari.png")
-    if (file.exists(old_supp_boot2)) unlink(old_supp_boot2)
-  }
-
   summary_df <- do.call(rbind, summary_rows)
   summary_df$q95_sd_mean <- c(NA_real_, mean(q95_sd_mqsr), mean(q95_sd_bsa))
   summary_df$q95_sd_median <- c(NA_real_, stats::median(q95_sd_mqsr), stats::median(q95_sd_bsa))

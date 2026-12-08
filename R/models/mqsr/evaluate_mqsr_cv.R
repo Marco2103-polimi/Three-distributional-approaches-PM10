@@ -248,10 +248,18 @@ evaluate_mqsr_cv <- function(cfg,
   )
   write.csv(summary_df, file = file.path(cv_dir, "mqsr_cv_summary_metrics.csv"), row.names = FALSE)
 
-  plot_cv_boxplots_2x2(
-    fold_metrics_list = list(MQSR = fold_metrics_df),
-    out_path = file.path(fig_dir, "fig_cv_boxplots_2x2.png")
-  )
+  comp_cv_files <- file.path(cv_dir, c(
+    "fold_metrics_Empirical.rds", "fold_metrics_UBK.rds",
+    "fold_metrics_Frechet.rds", "fold_metrics_CFRK.rds", "fold_metrics_BSA_FRK.rds"
+  ))
+  if (exists("update_cv_boxplots_2x2", mode = "function") && any(file.exists(comp_cv_files))) {
+    update_cv_boxplots_2x2(cv_dir = cv_dir, fig_dir = fig_dir)
+  } else {
+    plot_cv_boxplots_2x2(
+      fold_metrics_list = list(MQSR = fold_metrics_df),
+      out_path = file.path(fig_dir, "fig_cv_boxplots_2x2.png")
+    )
+  }
 
   # Out-of-sample CV densities figure for showcase municipalities (Milano, Sondrio)
   target_names <- cfg$cv_showcase_municipalities
@@ -270,8 +278,13 @@ evaluate_mqsr_cv <- function(cfg,
       for (id_i in ids_in_fold) {
         name_com <- as.character(target_rows$COMUNE[match(id_i, target_ids)])
         pdf_df <- readRDS(file.path(fold_dir, paste0("pdf_com_", id_i, ".rds")))
+        bsa_pdf_path <- file.path(fold_dir, paste0("bsa_frk_pdf_com_", id_i, ".rds"))
         emp_data <- df_test$values_numeric[muni_ids_test_obs == id_i]
-        plot_data_list[[name_com]] <- list(name = name_com, emp_data = emp_data, pdf_df = pdf_df)
+        entry <- list(name = name_com, emp_data = emp_data, pdf_df = pdf_df)
+        if (file.exists(bsa_pdf_path)) {
+          entry$bsa_pdf_df <- readRDS(bsa_pdf_path)
+        }
+        plot_data_list[[name_com]] <- entry
       }
     }
   }

@@ -370,22 +370,6 @@ add_showcase_city_highlights <- function(p, sh_area) {
   )
 }
 
-add_showcase_2_city_highlights <- function(p, sh_area) {
-  add_city_highlights(
-    p = p,
-    sh_area = sh_area,
-    target_cities = c("Trento", "Parma", "Montichiari"),
-    label_anchors = list(
-      "Trento"      = c(x = 12.95, y = 46.68),
-      "Parma"       = c(x = 10.40, y = 43.82),
-      "Montichiari" = c(x = 11.45, y = 46.90)
-    ),
-    label_size = 5.5,
-    border_linewidth = 0.95,
-    arrow_linewidth = 0.70
-  )
-}
-
 plot_who_short_term_map <- function(sh_area, df_who_short, out_path) {
   cols_who_st <- c(
     "<= 45 (AQG)"       = "#2b83ba",
