@@ -1,5 +1,5 @@
 run_step05_cv_analysis <- function(cfg) {
-  cat("=== Step 05: Nested-trimming Spatial block Cross-Validation (s-30-CV) ===\n")
+  cat("=== Step 05: Spatial block Cross-Validation (s-30-CV) ===\n")
   ensure_dir(cfg$paths$outputs_cv)
   ensure_dir(cfg$paths$outputs_cv_s30)
 
@@ -36,6 +36,7 @@ run_step05_cv_analysis <- function(cfg) {
   }
 
   # 5. Pairwise unilateral Wilcoxon Bonferroni tables & supplementary p_2 RMSE boxplot
+  cat("  Step 05: Generating CV summary tables and figures...\n")
   generate_cv_wilcoxon_bonferroni_tables(
     cv_dir = cfg$paths$outputs_cv_s30,
     fig_dir_supp = cfg$paths$paper_figures_supp
@@ -49,5 +50,6 @@ run_step05_cv_analysis <- function(cfg) {
     fig_dir_supp = cfg$paths$paper_figures_supp
   )
 
+  cat("  Step 05 complete.\n")
   invisible(summaries)
 }

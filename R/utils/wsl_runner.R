@@ -54,13 +54,22 @@ ensure_cpp_binaries <- function(cfg, binary_name) {
   }
 
   if (needs_build) {
-    cat("[C++] Building target", binary_name, "...\n")
+    cat("  [C++] Building target", binary_name, "...\n")
+    ensure_dir(cfg$paths$logs)
+    build_log <- file.path(cfg$paths$logs, paste0("build_", binary_name, ".log"))
+    if (file.exists(build_log)) unlink(build_log)
     wsl_cpp_dir <- to_wsl_path(cpp_dir)
     cmd <- sprintf(
-      "cd '%s' && mkdir -p build && cd build && cmake -Wno-dev .. && make -j$(nproc) %s",
-      wsl_cpp_dir, binary_name
+      "cd '%s' && mkdir -p build && cd build && cmake -Wno-dev .. > '%s' 2>&1 && make -j$(nproc) %s >> '%s' 2>&1",
+      wsl_cpp_dir, to_wsl_path(build_log), binary_name, to_wsl_path(build_log)
     )
-    run_shell_command(cmd)
+    tryCatch({
+      run_shell_command(cmd)
+    }, error = function(e) {
+      print_log_tail(build_log, 30L)
+      stop(conditionMessage(e), call. = FALSE)
+    })
+    if (file.exists(build_log)) unlink(build_log)
   }
 
   if (!file.exists(bin_path)) {
@@ -94,7 +103,6 @@ run_cpp_target <- function(cfg, binary_name, args_named, expected_outputs) {
 
   if (identical(cfg$cpp_mode, "manual")) {
     if (all(file.exists(expected_outputs))) {
-      cat("[C++] Manual mode: outputs already present for", binary_name, "\n")
       return(invisible(TRUE))
     }
     wsl_cpp_dir <- to_wsl_path(cfg$paths$cpp_dir)
@@ -109,7 +117,6 @@ run_cpp_target <- function(cfg, binary_name, args_named, expected_outputs) {
   log_file <- file.path(cfg$paths$logs, paste0(binary_name, ".log"))
   if (file.exists(log_file)) unlink(log_file)
 
-  cat("[C++] Running", binary_name, "(live log:", log_file, ") ...\n")
   exec_cmd_logged <- sprintf("%s > '%s' 2>&1", exec_cmd, to_wsl_path(log_file))
 
   tryCatch({
@@ -127,9 +134,6 @@ run_cpp_target <- function(cfg, binary_name, args_named, expected_outputs) {
   }
 
   if (file.exists(log_file)) {
-    lines <- readLines(log_file, warn = FALSE)
-    chk <- grep("^\\[gcv-check\\]", lines, value = TRUE)
-    if (length(chk) > 0L) cat(paste(chk, collapse = "\n"), "\n")
     unlink(log_file)
   }
   invisible(TRUE)
@@ -157,7 +161,6 @@ run_cpp_parallel_jobs <- function(cfg,
   }
 
   if (length(pending_jobs) == 0L) {
-    cat(sprintf("[C++] All %d %s jobs already have expected outputs; skipping.\n", n_total, binary_name))
     return(invisible(TRUE))
   }
 
@@ -247,10 +250,6 @@ run_cpp_parallel_jobs <- function(cfg,
 
   n_pending <- length(pending_jobs)
   eff_workers <- min(as.integer(n_workers), n_pending)
-  cat(sprintf(
-    "[C++] Running %d/%d %s jobs on %d parallel workers (live logs in %s)...\n",
-    n_pending, n_total, binary_name, eff_workers, cfg$paths$logs
-  ))
 
   wsl_runner_sh <- to_wsl_path(runner_sh)
   parallel_cmd <- sprintf("seq 1 %d | xargs -P %d -n 1 bash '%s'", n_pending, eff_workers, wsl_runner_sh)
@@ -279,6 +278,5 @@ run_cpp_parallel_jobs <- function(cfg,
   )
   if (length(cleanup_files) > 0L) unlink(cleanup_files)
 
-  cat(sprintf("[C++] Completed all %d %s jobs cleanly; temporary logs removed.\n", n_pending, binary_name))
   invisible(TRUE)
 }

@@ -89,7 +89,6 @@ plot_mqsr_gcv <- function(fit_dir, fig_dir) {
   out_sel <- file.path(fig_dir, "fig_mqsr_gcv_selected.png")
   ggsave(filename = out_sel, plot = p_sel, device = "png", width = 9.5, height = 5.0, dpi = 300, bg = "white")
 
-  cat("Saved GCV figures:\n ", out_pdf, "\n ", out_sel, "\n")
   invisible(list(pdf_all = out_pdf, selected = out_sel))
 }
 
@@ -173,6 +172,5 @@ plot_mqsr_gcv_nested_stability <- function(d1_sel_path, cv_dir, boot_dir, n_fold
 
   out_stab <- file.path(fig_dir, "fig_mqsr_gcv_nested_stability.png")
   ggsave(filename = out_stab, plot = p, device = "png", width = 10.5, height = 7.0, dpi = 300, bg = "white")
-  cat("Saved GCV stability figure:", out_stab, "\n")
   invisible(list(summary_df = df_all, fig_path = out_stab))
 }

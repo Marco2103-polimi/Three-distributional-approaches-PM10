@@ -21,8 +21,7 @@ run_cfrk_boot <- function(cfg,
   rep_files <- file.path(cfrk_boot_dir, sprintf("cfrk_boot_rep_%03d.rds", seq_len(B)))
   pending_reps <- if (isTRUE(resume)) which(!file.exists(rep_files)) else seq_len(B)
 
-  cat(sprintf("=== Step 06 [CFRK]: Moving-Block Bootstrap (%d/%d pending replicates) ===\n",
-              length(pending_reps), B))
+  cat("  Step 06 [CFRK]: Running bootstrap...\n")
   t0 <- proc.time()[[3L]]
 
   baus_obj <- prepare_cfrk_baus_and_basis(cfg)
@@ -37,8 +36,6 @@ run_cfrk_boot <- function(cfg,
 
   if (length(pending_reps) > 0L) {
     eff_workers <- min(as.integer(n_workers), length(pending_reps))
-    cat(sprintf("[CFRK boot] Running %d replicate(s) on %d PSOCK worker(s)...\n",
-                length(pending_reps), eff_workers))
     proj_root <- cfg$project_root
 
     worker_init <- function(proj_root, baus_rds_path, d0_meta_path, sh_area_path, cp, threshold) {
@@ -166,11 +163,5 @@ run_cfrk_boot <- function(cfg,
   )
   saveRDS(agg_out, file = file.path(cfrk_boot_dir, "cfrk_boot_exc_probs.rds"))
 
-  elapsed <- proc.time()[[3L]] - t0
-  cat(sprintf(
-    "[CFRK boot] Saved %d x %d exceedance matrix (range=[%.4f, %.4f], NA=%d) in %.1fs.\n",
-    nrow(prob_matrix), ncol(prob_matrix),
-    min(prob_matrix), max(prob_matrix), sum(is.na(prob_matrix)), elapsed
-  ))
   invisible(agg_out)
 }

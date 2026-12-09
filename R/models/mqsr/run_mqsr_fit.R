@@ -1,5 +1,5 @@
 run_mqsr_fit <- function(cfg) {
-  cat("=== Step 03 [MQSR]: Fitting 50-quantile MQSR-PDE model on D1 (station-level GCV) ===\n")
+  cat("  Step 03 [MQSR]: Fitting model...\n")
   ensure_dir(cfg$paths$outputs_mqsr)
 
   grid_str <- paste(sprintf("%.2f", cfg$mqsr_gcv$log10_lambda_grid), collapse = ",")
@@ -27,6 +27,6 @@ run_mqsr_fit <- function(cfg) {
     plot_mqsr_gcv(fit_dir = cfg$paths$outputs_mqsr, fig_dir = cfg$paths$paper_figures_extra)
   }
 
-  cat("Step 03 [MQSR] fit complete.\n")
+  cat("  Step 03 [MQSR]: Complete.\n")
   invisible(TRUE)
 }

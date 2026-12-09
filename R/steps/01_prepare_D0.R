@@ -61,6 +61,6 @@ run_step01_prepare_D0 <- function(cfg) {
     X_eval = X_eval
   )
   saveRDS(metadata, file = file.path(cfg$paths$trim_inputs, "D0_metadata.rds"))
-  cat("Step 01 complete: ", n, "stations,", length(data_scaled), "observations.\n")
+  cat("  Step 01 complete.\n")
   invisible(metadata)
 }

@@ -19,14 +19,7 @@ evaluate_bsa_frk_results <- function(cfg, bsa_dir = cfg$paths$outputs_bsa_frk) {
   df_who_short <- if (file.exists(p_who)) readRDS(p_who) else NULL
   pdfs_showcase <- if (file.exists(p_show)) readRDS(p_show) else NULL
 
-  cat(sprintf(
-    "Step 04 [BSA-FRK]: Loaded summary (%d comuni, %d/%d non-compliant >%d days >%d ug/m^3)\n",
-    nrow(df_exc_days),
-    sum(df_exc_days$exceeds_days_limit, na.rm = TRUE),
-    sum(!is.na(df_exc_days$exceeds_days_limit)),
-    cfg$exceedance_days_limit,
-    cfg$exceedance_threshold
-  ))
+  cat("  Step 04 [BSA-FRK]: Loading results...\n")
 
   list(
     df_exc_prob    = df_exc_prob,

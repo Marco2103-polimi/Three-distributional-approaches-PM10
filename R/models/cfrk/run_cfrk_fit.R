@@ -25,7 +25,7 @@ run_cfrk_fit_for_threshold <- function(cfg,
     obs_fs = cp$obs_fs,
     k_type = cp$k_type,
     crs_epsg = cp$crs_epsg,
-    print_lik = TRUE
+    print_lik = FALSE
   )
 
   df_exc_prob <- fit_res$df_exc_prob[, c("id_area", "z"), drop = FALSE]
@@ -40,19 +40,11 @@ run_cfrk_fit_for_threshold <- function(cfg,
   saveRDS(df_exc_prob, file = file.path(cfg$paths$outputs_cfrk, paste0("df_areal_solution-", threshold, ".rds")))
   saveRDS(df_exc_days, file = file.path(cfg$paths$outputs_cfrk, paste0("df_exceedance_", days_limit, "days_", threshold, ".rds")))
 
-  elapsed <- proc.time()[[3L]] - t0
-  cat(sprintf(
-    "[CFRK thr=%d] BAUs=%d | basis=%d | K_type=%s | z range=[%.4f, %.4f] | non-compliant (>%d/365)=%d/%d | %.1fs\n",
-    threshold, fit_res$n_baus, fit_res$n_basis, fit_res$k_type,
-    min(df_exc_prob$z), max(df_exc_prob$z),
-    days_limit, sum(df_exc_days$exceeds_days_limit), nrow(df_exc_days), elapsed
-  ))
-
   fit_res
 }
 
 run_cfrk_fit <- function(cfg) {
-  cat("=== Step 03 [CFRK]: Model estimation on D1 ===\n")
+  cat("  Step 03 [CFRK]: Fitting model...\n")
   ensure_dir(cfg$paths$outputs_cfrk)
 
   cp <- cfg$cfrk_params
@@ -79,5 +71,6 @@ run_cfrk_fit <- function(cfg) {
     days_limit = cfg$supp_exceedance_days_limit
   )
 
+  cat("  Step 03 [CFRK]: Complete.\n")
   invisible(list(fit_50 = fit_50, fit_45 = fit_45))
 }

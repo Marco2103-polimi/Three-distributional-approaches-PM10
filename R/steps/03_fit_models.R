@@ -10,5 +10,6 @@ run_step03_fit_models <- function(cfg) {
     run_bsa_frk_fit(cfg)
   }
 
+  cat("  Step 03 complete.\n")
   invisible(TRUE)
 }

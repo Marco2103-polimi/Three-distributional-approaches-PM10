@@ -1,5 +1,5 @@
 run_bsa_frk_fit <- function(cfg) {
-  cat("=== Step 03 [BSA-FRK]: Model estimation on D1 ===\n")
+  cat("  Step 03 [BSA-FRK]: Fitting model...\n")
   ensure_dir(cfg$paths$outputs_bsa_frk)
   bp <- cfg$bsa_frk_params
 
@@ -14,10 +14,6 @@ run_bsa_frk_fit <- function(cfg) {
     df_q99_st = df_q99_st,
     bp = bp
   )
-  cat(sprintf(
-    "[BSA-FRK] Aligned FPCA (%d harmonics) cumulative variance explained: %.2f%%\n",
-    bp$nharm, sum(fpca_obj$varprop[seq_len(bp$nharm)]) * 100
-  ))
 
   baus_rds <- readRDS(cfg$paths$cfrk_baus_rds)
   baus_sp <- baus_rds$GridBAUs
@@ -93,18 +89,7 @@ run_bsa_frk_fit <- function(cfg) {
   saveRDS(summ$pdfs_showcase,  file = file.path(out_dir, "pdfs_imperia_parma_montichiari.rds"))
 
   elapsed <- proc.time()[[3L]] - t0
-  cat(sprintf(
-    "[BSA-FRK nres=%d] basis=%d | na_imputed=%d | score_times=(%s)s | total=%.1fs | p50=[%.4f,%.4f] | noncomp50=%d/%d | noncomp45=%d/%d | Q95=[%.2f,%.2f]\n",
-    nres_val,
-    score_fit$n_basis,
-    score_fit$n_na_imputed,
-    paste(round(score_fit$score_times, 1L), collapse = ","),
-    elapsed,
-    min(summ$df_exc_prob$z), max(summ$df_exc_prob$z),
-    sum(summ$df_exc_days$exceeds_days_limit), nrow(summ$df_exc_days),
-    sum(summ$df_exc_days_45$exceeds_days_limit), nrow(summ$df_exc_days_45),
-    min(summ$df_q95$z), max(summ$df_q95$z)
-  ))
+  cat("  Step 03 [BSA-FRK]: Complete.\n")
 
   invisible(list(fpca_obj = fpca_obj, score_fit = score_fit, summaries = summ, elapsed = elapsed))
 }

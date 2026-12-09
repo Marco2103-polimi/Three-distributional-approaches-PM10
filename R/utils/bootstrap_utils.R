@@ -35,10 +35,7 @@ generate_mb_boot_splits <- function(cfg, out_boot_dir = cfg$paths$outputs_boot_m
   ensure_dir(out_boot_dir)
   bp <- cfg$boot_params
 
-  cat(sprintf(
-    "=== Step 06 [Bootstrap Setup]: Generating %d moving-block bootstrap replicates on D0 (block_L = %.2f) ===\n",
-    bp$B, bp$block_L
-  ))
+  cat("  Step 06 [Bootstrap]: Generating replicates...\n")
   d0_meta <- readRDS(file.path(cfg$paths$trim_inputs, "D0_metadata.rds"))
   df_centraline <- d0_meta$df_centraline
   load(file.path(cfg$paths$geometries, "sh_area_north_geocoord.RData"))
@@ -62,13 +59,6 @@ generate_mb_boot_splits <- function(cfg, out_boot_dir = cfg$paths$outputs_boot_m
     row.names = FALSE, col.names = FALSE, sep = ","
   )
 
-  cat(sprintf(
-    "Generated %d moving-block bootstrap replicates on D0 (avg stations=%.1f / %d, avg unique=%.1f).\n",
-    bp$B,
-    mean(vapply(boot_indices_loc, length, integer(1))),
-    nrow(coords_geo),
-    mean(vapply(boot_indices_loc, function(x) length(unique(x)), integer(1)))
-  ))
   invisible(boot_indices_loc)
 }
 
@@ -99,8 +89,7 @@ run_trimming_boot <- function(cfg,
     if (!has_csv) pending <- c(pending, b)
   }
 
-  cat(sprintf("=== Step 06 [Trimming Boot]: Running Q1/Q99 trimming for %d/%d pending bootstrap replicates ===\n",
-              length(pending), B))
+  cat("  Step 06 [Bootstrap]: Running per-replicate trimming...\n")
   if (length(pending) == 0L) {
     return(invisible(TRUE))
   }
@@ -157,7 +146,7 @@ build_boot_trimmed_replicate_datasets <- function(cfg, boot_dir = cfg$paths$outp
 
   boot_idxs_loc <- readRDS(file.path(boot_dir, "boot_idxs_loc.rds"))
   B <- length(boot_idxs_loc)
-  cat(sprintf("=== Step 06 [Trimming Boot]: Validating Q1/Q99 and building trimmed datasets for %d replicates ===\n", B))
+  cat("  Step 06 [Bootstrap]: Building trimmed replicate datasets...\n")
 
   d0_meta <- readRDS(file.path(cfg$paths$trim_inputs, "D0_metadata.rds"))
   df_centraline <- d0_meta$df_centraline
@@ -288,9 +277,5 @@ build_boot_trimmed_replicate_datasets <- function(cfg, boot_dir = cfg$paths$outp
 
   trim_df <- do.call(rbind, trim_rows)
   write.csv(trim_df, file = file.path(boot_dir, "boot_trimming_summary.csv"), row.names = FALSE)
-  cat(sprintf(
-    "[Trimming Boot] Validated & saved %d replicates (0 inversions; worst_gap_muni=%.2f, min_Q99_muni=%.2f, mean_removed=%.2f%%).\n",
-    B, min(trim_df$min_gap_muni), min(trim_df$min_Q99_muni), mean(trim_df$pct_removed_boot)
-  ))
   invisible(trim_df)
 }

@@ -45,8 +45,10 @@ run_step04_results_evaluation <- function(cfg) {
   }
 
   if (length(results_by_model) > 0L) {
+    cat("  Step 04: Generating paper figures...\n")
     generate_multimodel_paper_figures(cfg, results_by_model)
   }
 
+  cat("  Step 04 complete.\n")
   invisible(results_by_model)
 }

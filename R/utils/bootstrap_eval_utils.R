@@ -555,7 +555,7 @@ evaluate_all_boot_uq <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb) {
     library(ggplot2)
   })
 
-  cat("=== Step 06 [All Models]: Bootstrap Uncertainty Quantification Comparison ===\n")
+  cat("  Step 06 [All Models]: Computing UQ summaries and generating figures...\n")
   ensure_dir(boot_dir)
   ensure_dir(cfg$paths$paper_figures_main)
   ensure_dir(cfg$paths$paper_figures_supp)
@@ -720,7 +720,5 @@ evaluate_all_boot_uq <- function(cfg, boot_dir = cfg$paths$outputs_boot_mb) {
   rplots_stray <- file.path(cfg$project_root, "Rplots.pdf")
   if (file.exists(rplots_stray)) unlink(rplots_stray)
 
-  print(summary_df)
-  cat("[All Models] Bootstrap UQ evaluation and PNG figures complete.\n")
   invisible(summary_df)
 }

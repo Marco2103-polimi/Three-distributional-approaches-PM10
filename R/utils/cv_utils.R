@@ -54,7 +54,7 @@ generate_spatial_cv_splits <- function(cfg, out_cv_dir = cfg$paths$outputs_cv_s3
 
   vec_locs_id_comuni <- map_stations_to_municipalities(locs, sh_area_north_geocoord, cfg$lon_scale)
 
-  cat(sprintf("=== Step 05 [CV]: Generating %d spatial block folds on D0 ===\n", n_fold))
+  cat("  Step 05 [CV]: Generating spatial folds...\n")
   y_d0 <- read.csv(file.path(cfg$paths$trim_inputs, "y.csv"))$x
   locs_rip_d0 <- as.matrix(read.csv(file.path(cfg$paths$trim_inputs, "locs_rip.csv"))[, -1L, drop = FALSE])
   X_rip_d0 <- as.matrix(read.csv(file.path(cfg$paths$trim_inputs, "X_rip.csv"))[, -1L, drop = FALSE])
@@ -99,14 +99,12 @@ generate_spatial_cv_splits <- function(cfg, out_cv_dir = cfg$paths$outputs_cv_s3
     write_csv_formatted(X_rip_d0[-idxs_test_global, , drop = FALSE],    file.path(fold_dir, "X_rip_train_d0.csv"),    digits = 16)
   }
 
-  cat(sprintf("Generated %d spatial CV folds on D0 (%d test municipalities total).\n",
-              n_fold, length(unique(vec_locs_id_comuni))))
   invisible(list(folds = folds, vec_locs_id_comuni = vec_locs_id_comuni))
 }
 
 run_trimming_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
   n_fold <- as.integer(cfg$cv_params$n_fold)
-  cat(sprintf("=== Step 05 [Trimming]: Running per-fold D0 quantile trimming (%d folds) ===\n", n_fold))
+  cat("  Step 05 [CV]: Running per-fold trimming...\n")
 
   jobs_list <- lapply(seq_len(n_fold), function(ind) {
     fold_dir <- file.path(cv_dir, paste0("fold", ind))
@@ -134,7 +132,7 @@ run_trimming_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
 }
 
 build_cv_trimmed_fold_datasets <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
-  cat("=== Step 05 [Trimming]: Building out-of-sample trimmed train/test datasets ===\n")
+  cat("  Step 05 [CV]: Building trimmed fold datasets...\n")
   n_fold <- as.integer(cfg$cv_params$n_fold)
   folds <- readRDS(file.path(cv_dir, "folds_spatial.rds"))
 
@@ -263,8 +261,6 @@ build_cv_trimmed_fold_datasets <- function(cfg, cv_dir = cfg$paths$outputs_cv_s3
     stringsAsFactors  = FALSE
   )
   write.csv(trim_stats, file = file.path(cv_dir, "cv_trimming_summary.csv"), row.names = FALSE)
-  cat(sprintf("Built 30 nested-trimmed CV folds (mean trimmed: train=%.2f%%, test=%.2f%%).\n",
-              mean(pct_rem_train), mean(pct_rem_test)))
   invisible(trim_stats)
 }
 

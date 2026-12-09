@@ -159,7 +159,7 @@ bsa_frk_bau_to_comuni_mean <- function(pred_baus, comuni_utm) {
 fit_predict_bsa_frk_scores <- function(stations_sp,
                                        baus_sp,
                                        comuni_utm,
-                                       nres,
+                                       nres = 2L,
                                        bp,
                                        n_workers = 4L) {
   suppressPackageStartupMessages({
@@ -177,8 +177,6 @@ fit_predict_bsa_frk_scores <- function(stations_sp,
     type = bp$basis_type
   )
   n_basis <- attributes(basis_obj)$n
-  cat(sprintf("[BSA-FRK nres=%d] Basis count = %d | fitting %d scores on %d workers...\n",
-              nres, n_basis, bp$nharm, min(as.integer(n_workers), bp$nharm)))
 
   eff_workers <- min(as.integer(n_workers), bp$nharm)
 
@@ -199,17 +197,19 @@ fit_predict_bsa_frk_scores <- function(stations_sp,
   fit_one_score <- function(l_idx, st_sp, bs_sp, bas_obj, com_utm, k_type_arg, bau_to_comuni) {
     t_s <- proc.time()[[3L]]
     fml <- stats::as.formula(sprintf("score%d ~ altitude_trans + densPOP21_trans", l_idx))
-    sre_obj <- FRK::SRE(
-      f = fml,
-      data = list(st_sp),
-      basis = bas_obj,
-      BAUs = bs_sp,
-      est_error = TRUE,
-      response = "gaussian",
-      K_type = k_type_arg
-    )
-    sre_fit <- FRK::SRE.fit(object = sre_obj, method = "EM")
-    pred_baus <- FRK::predict(sre_fit, percentiles = NULL)
+    suppressMessages(invisible(utils::capture.output({
+      sre_obj <- FRK::SRE(
+        f = fml,
+        data = list(st_sp),
+        basis = bas_obj,
+        BAUs = bs_sp,
+        est_error = TRUE,
+        response = "gaussian",
+        K_type = k_type_arg
+      )
+      sre_fit <- FRK::SRE.fit(object = sre_obj, method = "EM")
+      pred_baus <- FRK::predict(sre_fit, percentiles = NULL)
+    })))
     mu_com <- bau_to_comuni(pred_baus, com_utm)
     elapsed_s <- proc.time()[[3L]] - t_s
     list(
@@ -443,17 +443,19 @@ fit_predict_bsa_frk_scores_serial <- function(stations_sp,
   for (l_idx in seq_len(bp$nharm)) {
     t_s <- proc.time()[[3L]]
     fml <- stats::as.formula(sprintf("score%d ~ altitude_trans + densPOP21_trans", l_idx))
-    sre_obj <- FRK::SRE(
-      f = fml,
-      data = list(stations_sp),
-      basis = basis_obj,
-      BAUs = baus_sp,
-      est_error = TRUE,
-      response = "gaussian",
-      K_type = bp$k_type
-    )
-    sre_fit <- FRK::SRE.fit(object = sre_obj, method = "EM")
-    pred_baus_list[[l_idx]] <- FRK::predict(sre_fit, percentiles = NULL)
+    suppressMessages(invisible(utils::capture.output({
+      sre_obj <- FRK::SRE(
+        f = fml,
+        data = list(stations_sp),
+        basis = basis_obj,
+        BAUs = baus_sp,
+        est_error = TRUE,
+        response = "gaussian",
+        K_type = bp$k_type
+      )
+      sre_fit <- FRK::SRE.fit(object = sre_obj, method = "EM")
+      pred_baus_list[[l_idx]] <- FRK::predict(sre_fit, percentiles = NULL)
+    })))
     score_mat[, l_idx] <- bsa_frk_bau_to_comuni_mean(pred_baus_list[[l_idx]], target_comuni_utm)
     score_times[l_idx] <- proc.time()[[3L]] - t_s
   }

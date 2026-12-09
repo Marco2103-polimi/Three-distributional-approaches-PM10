@@ -1,7 +1,7 @@
 evaluate_bsa_frk_cv <- function(cfg,
                                 cv_dir = cfg$paths$outputs_cv_s30,
                                 fig_dir = cfg$paths$paper_figures_main) {
-  cat("=== Step 05 [BSA-FRK]: Evaluating 30-fold CV out-of-sample predictions ===\n")
+  cat("  Step 05 [BSA-FRK]: Evaluating CV results...\n")
   ensure_dir(cv_dir)
   ensure_dir(fig_dir)
 
@@ -180,18 +180,13 @@ evaluate_bsa_frk_cv <- function(cfg,
     out_path = file.path(fig_dir, "fig_cv_densities_milano_sondrio.png")
   )
 
-  cat(sprintf(
-    "Step 05 [BSA-FRK] CV evaluation complete: mean_W2=%.4f, mean_CRPS=%.4f, mean_RMSE_p=%.4f, mean_RMSE_q95=%.4f.\n",
-    summary_df$mean_fold_W2, summary_df$mean_fold_CRPS,
-    summary_df$mean_fold_RMSE_p, summary_df$mean_fold_RMSE_q95
-  ))
   invisible(summary_df)
 }
 
 evaluate_bsa_frk_cv_p45 <- function(cfg,
                                     cv_dir = cfg$paths$outputs_cv_s30,
                                     fig_dir_supp = cfg$paths$paper_figures_supp) {
-  cat("=== Step 05 [BSA-FRK thr=45]: Evaluating 30-fold CV exceedance probability (p_2) ===\n")
+  cat("  Step 05 [BSA-FRK]: Evaluating CV results (threshold 45)...\n")
   ensure_dir(cv_dir)
   ensure_dir(fig_dir_supp)
 
@@ -243,9 +238,5 @@ evaluate_bsa_frk_cv_p45 <- function(cfg,
     update_cv_p45_boxplot(cv_dir = cv_dir, fig_dir_supp = fig_dir_supp)
   }
 
-  cat(sprintf(
-    "Step 05 [BSA-FRK thr=45] CV evaluation complete: mean_RMSE_p45=%.6f (SD=%.6f).\n",
-    mean(fold_metrics_df$RMSE_p45), stats::sd(fold_metrics_df$RMSE_p45)
-  ))
   invisible(fold_metrics_df)
 }

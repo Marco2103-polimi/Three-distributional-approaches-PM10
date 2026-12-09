@@ -1,7 +1,7 @@
 evaluate_cfrk_cv <- function(cfg,
                              cv_dir = cfg$paths$outputs_cv_s30,
                              fig_dir = cfg$paths$paper_figures_main) {
-  cat("=== Step 05 [CFRK]: Evaluating 30-fold CV out-of-sample predictions ===\n")
+  cat("  Step 05 [CFRK]: Evaluating CV results (threshold 50)...\n")
   ensure_dir(cv_dir)
   ensure_dir(fig_dir)
 
@@ -67,10 +67,6 @@ evaluate_cfrk_cv <- function(cfg,
 
   update_cv_boxplots_2x2(cv_dir = cv_dir, fig_dir = fig_dir)
 
-  cat(sprintf(
-    "Step 05 [CFRK] CV evaluation complete: mean_MAE_p=%.6f, mean_RMSE_p=%.6f, mean_SMAPE_p=%.6f.\n",
-    summary_df$mean_fold_MAE_p, summary_df$mean_fold_RMSE_p, summary_df$mean_fold_SMAPE_p
-  ))
   invisible(summary_df)
 }
 
@@ -127,7 +123,7 @@ update_cv_p45_boxplot <- function(cv_dir, fig_dir_supp) {
 evaluate_cfrk_cv_p45 <- function(cfg,
                                  cv_dir = cfg$paths$outputs_cv_s30,
                                  fig_dir_supp = cfg$paths$paper_figures_supp) {
-  cat("=== Step 05 [CFRK thr=45]: Evaluating 30-fold CV out-of-sample predictions ===\n")
+  cat("  Step 05 [CFRK]: Evaluating CV results (threshold 45)...\n")
   ensure_dir(cv_dir)
   ensure_dir(fig_dir_supp)
 
@@ -187,10 +183,6 @@ evaluate_cfrk_cv_p45 <- function(cfg,
 
   update_cv_p45_boxplot(cv_dir = cv_dir, fig_dir_supp = fig_dir_supp)
 
-  cat(sprintf(
-    "Step 05 [CFRK thr=45] CV evaluation complete: mean_MAE_p45=%.6f, mean_RMSE_p45=%.6f.\n",
-    summary_df$mean_fold_MAE_p45, summary_df$mean_fold_RMSE_p45
-  ))
   invisible(summary_df)
 }
 
@@ -271,8 +263,6 @@ generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
   csv_path <- file.path(cv_dir, "cv_wilcoxon_bonferroni_pvalues.csv")
   write.csv(all_tbl, file = csv_path, row.names = FALSE)
 
-  cat("Step 05 [Wilcoxon Bonf.]: Saved 2x2 table:", supp_png, "\n")
-  cat("Step 05 [Wilcoxon Bonf.]: Saved CSV table:", csv_path, "\n")
   invisible(list(table = all_tbl, plots = plots, supp_png = supp_png, csv_path = csv_path))
 }
 
@@ -333,7 +323,5 @@ generate_cv_summary_table <- function(cv_dir, fig_dir_supp) {
   fig_path <- file.path(fig_dir_supp, "fig_supp_cv_summary_table.png")
   plot_cv_summary_table(summary_df = summary_df, out_path = fig_path)
 
-  cat("Step 05 [CV Summary Table]: Saved figure:", fig_path, "\n")
-  cat("Step 05 [CV Summary Table]: Saved CSV:", csv_path, "\n")
   invisible(list(summary = summary_df, fig_path = fig_path, csv_path = csv_path))
 }

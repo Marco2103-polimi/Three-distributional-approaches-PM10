@@ -28,7 +28,7 @@ prob_exceedance_from_density <- function(threshold, support, cdf) {
   min(1, max(0, 1 - cdf_thr))
 }
 
-build_gaussian_basis <- function(support_min, support_max, num_basis = 10L, scale_sd_denom = 8) {
+build_gaussian_basis <- function(support_min, support_max, num_basis = 30L, scale_sd_denom = 8) {
   span <- support_max - support_min
   half_n <- num_basis / 2
   mean_basis <- c(
@@ -43,8 +43,8 @@ build_gaussian_basis <- function(support_min, support_max, num_basis = 10L, scal
 }
 
 build_adaptive_gaussian_basis <- function(quantiles_p,
-                                          num_basis = 50L,
-                                          scale_sd_denom = 12,
+                                          num_basis = 30L,
+                                          scale_sd_denom = 8,
                                           support_min = NULL,
                                           support_max = NULL) {
   q_sorted <- sort(as.numeric(quantiles_p))
@@ -72,8 +72,8 @@ reconstruct_density_qp <- function(quantiles_p,
                                    end_prediction_support,
                                    n_points_support = 500L,
                                    n_points_pred_support = 500L,
-                                   lambda_reg = 0.1,
-                                   normalize_pdf = FALSE) {
+                                   lambda_reg = 5.0,
+                                   normalize_pdf = TRUE) {
   start_support <- min(quantiles_p)
   end_support <- max(quantiles_p)
   seq_x <- seq(start_support, end_support, length.out = n_points_support)

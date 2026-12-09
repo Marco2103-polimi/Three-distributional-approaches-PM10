@@ -14,8 +14,7 @@ run_cfrk_cv <- function(cfg,
   folds <- readRDS(folds_path)
   d0_meta_path <- file.path(cfg$paths$trim_inputs, "D0_metadata.rds")
   n_workers <- min(as.integer(cfg$cv_workers), n_fold)
-  cat(sprintf("=== Step 05 [CFRK thr=%.0f]: Parallel %d-fold Spatial CV on %d workers ===\n",
-              as.numeric(threshold), n_fold, n_workers))
+  cat(sprintf("  Step 05 [CFRK]: Running spatial CV (threshold %.0f)...\n", as.numeric(threshold)))
   t0 <- proc.time()[[3L]]
 
   proj_root <- cfg$project_root
@@ -33,6 +32,8 @@ run_cfrk_cv <- function(cfg,
       library(exactextractr)
       library(methods)
     })
+    FRK::opts_FRK$set("progress", FALSE)
+    FRK::opts_FRK$set("verbose", FALSE)
     source(file.path(proj_root, "R/utils/io_helpers.R"))
     source(file.path(proj_root, "R/models/cfrk/cfrk_core.R"))
 
@@ -112,8 +113,5 @@ run_cfrk_cv <- function(cfg,
     stop("CFRK CV failed for fold(s): ", paste(which(missing_files), collapse = ", "))
   }
 
-  elapsed <- proc.time()[[3L]] - t0
-  cat(sprintf("[CFRK thr=%.0f] Completed %d-fold Spatial CV on %d workers in %.1fs.\n",
-              threshold, n_fold, n_workers, elapsed))
   invisible(fold_results)
 }

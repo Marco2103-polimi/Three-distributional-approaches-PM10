@@ -142,17 +142,12 @@ prepare_cfrk_baus_and_basis <- function(cfg, force_rebuild = NULL) {
 
   if (!file.exists(cfg$paths$cfrk_eudem_tif)) {
     if (file.exists(baus_rds)) {
-      message(sprintf(
-        "[CFRK] EU-DEM raster not found at %s; loading pre-built BAUs from %s.",
-        cfg$paths$cfrk_eudem_tif, baus_rds
-      ))
       return(readRDS(baus_rds))
     }
     stop("Required EU-DEM raster for building CFRK BAUs not found: ", cfg$paths$cfrk_eudem_tif)
   }
 
   cp <- cfg$cfrk_params
-  cat("[CFRK] Building 1600 m BAU grid, covariates, and 3-resolution Gaussian basis...\n")
 
   load(file.path(cfg$paths$geometries, "sh_area_north_geocoord.RData"))
   comuni_utm <- sf::st_transform(sh_area_north_geocoord, cp$crs_epsg)
@@ -194,10 +189,6 @@ prepare_cfrk_baus_and_basis <- function(cfg, force_rebuild = NULL) {
   ensure_dir(dirname(baus_rds))
   saveRDS(baus_obj, file = baus_rds, compress = "xz")
   options(grins.cfrk_baus_rebuilt = unique(c(rebuilt_paths, baus_rds)))
-  cat(sprintf(
-    "[CFRK] Saved BAUs (%d cells) and basis (%d functions) to %s\n",
-    nrow(sp::coordinates(grid_baus)), attributes(basis)$n, baus_rds
-  ))
   baus_obj
 }
 
@@ -269,24 +260,28 @@ fit_predict_cfrk_single <- function(data_spdf,
                                     k_type = "block-exponential",
                                     crs_epsg = 32632L,
                                     print_lik = FALSE) {
-  s_model <- FRK::SRE(
-    f = stats::as.formula("Y1 ~ Popolazione.P1 + Elevazione"),
-    data = list(data_spdf),
-    BAUs = GridBAUs,
-    basis = basis,
-    est_error = TRUE,
-    average_in_BAU = FALSE,
-    K_type = k_type
-  )
+  FRK::opts_FRK$set("progress", FALSE)
+  FRK::opts_FRK$set("verbose", FALSE)
+  suppressMessages(invisible(utils::capture.output({
+    s_model <- FRK::SRE(
+      f = stats::as.formula("Y1 ~ Popolazione.P1 + Elevazione"),
+      data = list(data_spdf),
+      BAUs = GridBAUs,
+      basis = basis,
+      est_error = TRUE,
+      average_in_BAU = FALSE,
+      K_type = k_type
+    )
 
-  s_fit <- FRK::SRE.fit(
-    s_model,
-    n_EM = n_em,
-    tol = tol,
-    print_lik = print_lik
-  )
+    s_fit <- FRK::SRE.fit(
+      s_model,
+      n_EM = n_em,
+      tol = tol,
+      print_lik = print_lik
+    )
 
-  baus_pred <- FRK::predict(s_fit, obs_fs = obs_fs)
+    baus_pred <- FRK::predict(s_fit, obs_fs = obs_fs)
+  })))
   pred_df <- methods::as(baus_pred, "data.frame")
 
   pred_spdf <- sp::SpatialPixelsDataFrame(

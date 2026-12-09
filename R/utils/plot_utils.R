@@ -665,6 +665,167 @@ plot_exceedance_days_multi <- function(sh_area,
   invisible(out_path)
 }
 
+plot_exc_prob_and_compliance_2x3 <- function(sh_area,
+                                             exc_prob_list,
+                                             exc_days_list,
+                                             out_path,
+                                             threshold = 45,
+                                             days_limit = 18,
+                                             model_order = c("CFRK", "MQSR", "BSA-FRK"),
+                                             stations_sf = NULL) {
+  suppressPackageStartupMessages({
+    requireNamespace("sf", quietly = TRUE)
+    requireNamespace("patchwork", quietly = TRUE)
+    requireNamespace("viridis", quietly = TRUE)
+  })
+  ensure_dir(dirname(out_path))
+
+  avail <- model_order[model_order %in% intersect(names(exc_prob_list), names(exc_days_list))]
+  if (length(avail) == 0L) {
+    stop("No paired exceedance prob & days outputs supplied to plot_exc_prob_and_compliance_2x3().")
+  }
+
+  sh_ids <- as.character(sh_area$id_area)
+
+  sh_prob <- do.call(rbind, lapply(avail, function(m) {
+    df_m <- exc_prob_list[[m]]
+    s <- sh_area
+    s$Method <- m
+    s$prob <- as.numeric(df_m$z[match(sh_ids, as.character(df_m$id_area))])
+    s
+  }))
+  sh_prob$Method <- factor(sh_prob$Method, levels = avail)
+  prob_lim <- range(sh_prob$prob, na.rm = TRUE)
+
+  sh_comp <- do.call(rbind, lapply(avail, function(m) {
+    df_m <- exc_days_list[[m]]
+    vals <- df_m$exceeds_days_limit[match(sh_ids, as.character(df_m$id_area))]
+    s <- sh_area
+    s$Method <- m
+    s$exceeds <- factor(
+      ifelse(is.na(vals), NA_character_, ifelse(vals, "TRUE", "FALSE")),
+      levels = c("FALSE", "TRUE")
+    )
+    s
+  }))
+  sh_comp$Method <- factor(sh_comp$Method, levels = avail)
+
+  base_theme <- ggplot2::theme_bw(base_size = 12) +
+    ggplot2::theme(
+      panel.border = ggplot2::element_rect(color = "grey80", fill = NA, linewidth = 0.5),
+      panel.grid.major = ggplot2::element_line(color = "grey90", linewidth = 0.35),
+      panel.grid.minor = ggplot2::element_blank(),
+      panel.spacing.x = grid::unit(0.4, "lines"),
+      axis.title = ggplot2::element_blank(),
+      axis.ticks = ggplot2::element_blank(),
+      legend.position = "right",
+      legend.title = ggplot2::element_text(size = 15, face = "bold"),
+      legend.text = ggplot2::element_text(size = 13, color = "black"),
+      plot.margin = ggplot2::margin(t = 4, r = 6, b = 4, l = 6, unit = "pt")
+    )
+
+  p_prob <- ggplot2::ggplot(data = sh_prob) +
+    ggplot2::geom_sf(
+      ggplot2::aes(fill = prob),
+      color = "gray25",
+      linewidth = 0.05,
+      na.rm = TRUE
+    ) +
+    ggplot2::scale_fill_viridis_c(
+      option = "viridis",
+      name = "Exc. prob.",
+      limits = prob_lim,
+      na.value = "transparent"
+    ) +
+    ggplot2::facet_wrap(~ Method, ncol = length(avail)) +
+    ggplot2::scale_x_continuous(
+      breaks = seq(7, 13, by = 2),
+      labels = paste0(seq(7, 13, by = 2), "\u00B0E")
+    ) +
+    ggplot2::scale_y_continuous(
+      breaks = seq(44, 47, by = 1),
+      labels = paste0(format(seq(44, 47, by = 1), nsmall = 1), "\u00B0N")
+    ) +
+    base_theme +
+    ggplot2::theme(
+      strip.background = ggplot2::element_rect(fill = "#B3B3B3", color = NA),
+      strip.text = ggplot2::element_text(size = 20, face = "bold", color = "black", margin = ggplot2::margin(t = 5, b = 5)),
+      axis.text.x = ggplot2::element_blank(),
+      axis.text.y = ggplot2::element_text(size = 13.5, color = "black"),
+      legend.key.height = grid::unit(1.0, "cm"),
+      legend.key.width = grid::unit(0.55, "cm")
+    )
+
+  p_comp <- ggplot2::ggplot(data = sh_comp) +
+    ggplot2::geom_sf(
+      ggplot2::aes(fill = exceeds),
+      color = "gray35",
+      linewidth = 0.08,
+      na.rm = TRUE
+    )
+
+  if (!is.null(stations_sf)) {
+    stations_geo <- if (!identical(sf::st_crs(stations_sf), sf::st_crs(sh_area))) {
+      sf::st_transform(stations_sf, sf::st_crs(sh_area))
+    } else {
+      stations_sf
+    }
+    p_comp <- p_comp + ggplot2::geom_sf(
+      data = stations_geo,
+      color = "black",
+      size = 1.65,
+      shape = 16,
+      inherit.aes = FALSE
+    )
+  }
+
+  p_comp <- p_comp +
+    ggplot2::scale_fill_manual(
+      name = "Compliance",
+      values = c("FALSE" = "#BEBEBE", "TRUE" = "#CD5C6B"),
+      labels = c(
+        "FALSE" = paste0("Compliant (\u2264 ", days_limit, "d)"),
+        "TRUE"  = paste0("Non-compliant (> ", days_limit, "d)")
+      ),
+      drop = FALSE,
+      na.value = "transparent"
+    ) +
+    ggplot2::facet_wrap(~ Method, ncol = length(avail)) +
+    ggplot2::scale_x_continuous(
+      breaks = seq(7, 13, by = 2),
+      labels = paste0(seq(7, 13, by = 2), "\u00B0E")
+    ) +
+    ggplot2::scale_y_continuous(
+      breaks = seq(44, 47, by = 1),
+      labels = paste0(format(seq(44, 47, by = 1), nsmall = 1), "\u00B0N")
+    ) +
+    base_theme +
+    ggplot2::theme(
+      strip.background = ggplot2::element_blank(),
+      strip.text = ggplot2::element_blank(),
+      axis.text.x = ggplot2::element_text(size = 13.5, color = "black"),
+      axis.text.y = ggplot2::element_text(size = 13.5, color = "black"),
+      legend.key.size = grid::unit(0.65, "cm")
+    ) +
+    ggplot2::guides(
+      fill = ggplot2::guide_legend(override.aes = list(color = "gray35", linewidth = 0.25))
+    )
+
+  p_grid <- (p_prob / p_comp) + patchwork::plot_layout(heights = c(1.06, 1.0))
+
+  ggplot2::ggsave(
+    filename = out_path,
+    plot = p_grid,
+    device = "png",
+    width = 6.0 * length(avail),
+    height = 9.2,
+    dpi = 300,
+    bg = "white",
+    limitsize = FALSE
+  )
+  invisible(out_path)
+}
+
 plot_compliance_agreement_trafficlight <- function(sh_area,
                                                    exc_days_list,
                                                    out_path,

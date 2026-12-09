@@ -130,6 +130,6 @@ run_step02_trimming_to_D1 <- function(cfg) {
     X_eval = X_eval
   )
   saveRDS(d1_meta, file = file.path(cfg$paths$d1_trimmed, "D1_metadata.rds"))
-  cat("Step 02 complete: D1 contains", length(data_d1_scaled), "observations across", n, "stations.\n")
+  cat("  Step 02 complete.\n")
   invisible(d1_meta)
 }

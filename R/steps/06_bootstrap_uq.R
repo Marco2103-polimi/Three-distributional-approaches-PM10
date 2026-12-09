@@ -1,5 +1,5 @@
 run_step06_bootstrap_uq <- function(cfg) {
-  cat("=== Step 06: Nested-trimming Moving-block bootstrap Uncertainty Quantification ===\n")
+  cat("=== Step 06: Moving-block bootstrap Uncertainty Quantification ===\n")
   ensure_dir(cfg$paths$outputs_boot)
   ensure_dir(cfg$paths$outputs_boot_mb)
 
@@ -31,5 +31,6 @@ run_step06_bootstrap_uq <- function(cfg) {
     }
   }
 
+  cat("  Step 06 complete.\n")
   invisible(boot_splits)
 }

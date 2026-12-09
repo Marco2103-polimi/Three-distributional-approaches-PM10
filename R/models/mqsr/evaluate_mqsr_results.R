@@ -55,7 +55,7 @@ evaluate_mqsr_results <- function(cfg,
                                   out_dir = cfg$paths$outputs_mqsr,
                                   fig_dir_main = cfg$paths$paper_figures_main,
                                   fig_dir_supp = cfg$paths$paper_figures_supp) {
-  cat("=== Step 04 [MQSR]: Results evaluation ===\n")
+  cat("  Step 04 [MQSR]: Evaluating results...\n")
   ensure_dir(out_dir)
   ensure_dir(fig_dir_main)
   ensure_dir(fig_dir_supp)
@@ -258,10 +258,11 @@ evaluate_mqsr_results <- function(cfg,
   )
 
   # 10. Generate supplementary figures
-  plot_exceedance_days_map(
+  plot_exc_prob_and_compliance_2x3(
     sh_area = sh_area_north_geocoord,
-    df_exc_days = df_exc_days_45,
-    out_path = file.path(fig_dir_supp, "fig_supp_compliance_45ug_18days.png"),
+    exc_prob_list = list(MQSR = df_exc_prob_45),
+    exc_days_list = list(MQSR = df_exc_days_45),
+    out_path = file.path(fig_dir_supp, "fig_supp_exc_prob_and_compliance_45ug_18days.png"),
     threshold = cfg$supp_exceedance_threshold,
     days_limit = cfg$supp_exceedance_days_limit
   )
@@ -271,7 +272,6 @@ evaluate_mqsr_results <- function(cfg,
     out_path = file.path(fig_dir_supp, "fig_supp_who_classification.png")
   )
 
-  cat("Step 04 complete: saved MQSR results evaluation outputs, main figures, and supplementary figures.\n")
   invisible(list(
     area_avg = area_avg,
     df_exc_prob = df_exc_prob,

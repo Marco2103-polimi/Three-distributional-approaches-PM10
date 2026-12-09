@@ -1,5 +1,5 @@
 evaluate_cfrk_results <- function(cfg, cfrk_dir = cfg$paths$outputs_cfrk) {
-  cat("=== Step 04 [CFRK]: Loading CFRK evaluation outputs ===\n")
+  cat("  Step 04 [CFRK]: Loading results...\n")
   thr_main <- cfg$exceedance_threshold
   days_main <- cfg$exceedance_days_limit
   thr_supp <- cfg$supp_exceedance_threshold
@@ -34,6 +34,7 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
   stations_sf <- if (file.exists(d1_meta_path)) readRDS(d1_meta_path)$df_centraline else NULL
 
   exc_days_list    <- Filter(Negate(is.null), lapply(results_by_model, function(r) r$df_exc_days))
+  exc_prob_45_list <- Filter(Negate(is.null), lapply(results_by_model, function(r) r$df_exc_prob_45))
   exc_days_45_list <- Filter(Negate(is.null), lapply(results_by_model, function(r) r$df_exc_days_45))
   who_short_list   <- Filter(Negate(is.null), lapply(results_by_model, function(r) r$df_who_short))
   dens_list        <- Filter(Negate(is.null), lapply(results_by_model, function(r) r$pdfs_showcase))
@@ -49,19 +50,13 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
     )
 
     if (length(exc_days_list) >= 2L) {
-      agree_res <- plot_compliance_agreement_trafficlight(
+      plot_compliance_agreement_trafficlight(
         sh_area = sh_area_north_geocoord,
         exc_days_list = exc_days_list,
         out_path = file.path(cfg$paths$paper_figures_main, "fig_compliance_agreement_trafficlight.png"),
         threshold = cfg$exceedance_threshold,
         days_limit = cfg$exceedance_days_limit
       )
-      cat(sprintf(
-        "Step 04 [Agreement]: All compliant=%d | Disagreement=%d | All non-compliant=%d\n",
-        as.integer(agree_res$counts[["All compliant"]]),
-        as.integer(agree_res$counts[["Disagreement"]]),
-        as.integer(agree_res$counts[["All non-compliant"]])
-      ))
     }
   }
 
@@ -72,15 +67,18 @@ generate_multimodel_paper_figures <- function(cfg, results_by_model) {
     )
   }
 
-  if (length(exc_days_45_list) > 0L) {
-    plot_exceedance_days_multi(
+  if (length(exc_prob_45_list) > 0L && length(exc_days_45_list) > 0L) {
+    plot_exc_prob_and_compliance_2x3(
       sh_area = sh_area_north_geocoord,
+      exc_prob_list = exc_prob_45_list,
       exc_days_list = exc_days_45_list,
-      out_path = file.path(cfg$paths$paper_figures_supp, "fig_supp_compliance_45ug_18days.png"),
+      out_path = file.path(cfg$paths$paper_figures_supp, "fig_supp_exc_prob_and_compliance_45ug_18days.png"),
       threshold = cfg$supp_exceedance_threshold,
       days_limit = cfg$supp_exceedance_days_limit,
       stations_sf = stations_sf
     )
+    old_comp_45 <- file.path(cfg$paths$paper_figures_supp, "fig_supp_compliance_45ug_18days.png")
+    if (file.exists(old_comp_45)) unlink(old_comp_45)
   }
 
   if (length(who_short_list) > 0L) {

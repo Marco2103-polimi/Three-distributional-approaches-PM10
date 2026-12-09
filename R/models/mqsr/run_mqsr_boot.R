@@ -3,7 +3,7 @@ run_mqsr_boot <- function(cfg,
                           resume = isTRUE(cfg$use_cache),
                           n_workers = min(12L, as.integer(cfg$cv_workers))) {
   B <- as.integer(cfg$boot_params$B)
-  cat(sprintf("=== Step 06 [MQSR]: Parallel %d-replicate Moving-Block Bootstrap fit (nested station-level GCV) ===\n", B))
+  cat("  Step 06 [MQSR]: Running bootstrap...\n")
 
   grid_str <- paste(sprintf("%.2f", cfg$mqsr_gcv$log10_lambda_grid), collapse = ",")
   eps_str  <- as.character(cfg$mqsr_gcv$eps_power)

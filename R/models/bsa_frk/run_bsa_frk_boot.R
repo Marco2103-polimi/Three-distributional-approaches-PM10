@@ -53,16 +53,11 @@ run_bsa_frk_boot <- function(cfg,
   )
   n_basis <- attributes(basis_obj)$n
 
-  cat(sprintf(
-    "=== Step 06 [BSA-FRK]: Moving-Block Bootstrap (%d/%d pending replicates, %d bases, nres=%d) ===\n",
-    length(pending_reps), B, n_basis, as.integer(bp$basis_nres)
-  ))
+  cat("  Step 06 [BSA-FRK]: Running bootstrap...\n")
   t0 <- proc.time()[[3L]]
 
   if (length(pending_reps) > 0L) {
     eff_workers <- min(as.integer(n_workers), length(pending_reps))
-    cat(sprintf("[BSA-FRK boot] Running %d replicate(s) on %d PSOCK worker(s)...\n",
-                length(pending_reps), eff_workers))
 
     proj_root <- cfg$project_root
     baus_rds_path <- cfg$paths$cfrk_baus_rds
@@ -310,11 +305,5 @@ run_bsa_frk_boot <- function(cfg,
     file = file.path(bsa_boot_dir, "bsa_frk_boot_showcase_densities.rds")
   )
 
-  elapsed <- proc.time()[[3L]] - t0
-  cat(sprintf(
-    "[BSA-FRK boot] Saved %d x %d matrices (p50=[%.4f,%.4f], q95=[%.2f,%.2f], NA=0, total_score_na_imputed=%d) in %.1fs.\n",
-    B, n_com, min(prob_matrix), max(prob_matrix), min(q95_matrix), max(q95_matrix),
-    sum(na_counts), elapsed
-  ))
   invisible(list(prob_matrix = prob_matrix, q95_matrix = q95_matrix, showcase_densities = showcase_densities))
 }

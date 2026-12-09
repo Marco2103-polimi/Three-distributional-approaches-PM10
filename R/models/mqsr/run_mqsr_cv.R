@@ -1,6 +1,5 @@
 run_mqsr_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
-  cat(sprintf("=== Step 05 [MQSR]: Parallel %d-fold Spatial CV fit (nested station-level GCV) ===\n",
-              cfg$cv_params$n_fold))
+  cat("  Step 05 [MQSR]: Running spatial CV...\n")
   n_fold <- cfg$cv_params$n_fold
   grid_str <- paste(sprintf("%.2f", cfg$mqsr_gcv$log10_lambda_grid), collapse = ",")
   eps_str  <- as.character(cfg$mqsr_gcv$eps_power)

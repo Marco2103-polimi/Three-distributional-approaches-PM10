@@ -38,10 +38,7 @@ run_bsa_frk_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
   n_basis <- attributes(basis_obj)$n
 
   n_workers <- min(8L, as.integer(cfg$cv_workers), n_fold)
-  cat(sprintf(
-    "=== Step 05 [BSA-FRK]: Parallel %d-fold Spatial CV (%d bases, nres=%d) on %d workers ===\n",
-    n_fold, n_basis, as.integer(bp$basis_nres), n_workers
-  ))
+  cat("  Step 05 [BSA-FRK]: Running spatial CV...\n")
   t0 <- proc.time()[[3L]]
 
   proj_root <- cfg$project_root
@@ -249,11 +246,5 @@ run_bsa_frk_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
     stop("BSA-FRK CV failed for fold(s): ", paste(which(missing_files), collapse = ", "))
   }
 
-  total_na_imputed <- sum(vapply(fold_results, function(r) r$n_na_imputed, integer(1)))
-  elapsed <- proc.time()[[3L]] - t0
-  cat(sprintf(
-    "[BSA-FRK] Completed %d-fold Spatial CV on %d workers in %.1fs (total_na_imputed=%d).\n",
-    n_fold, n_workers, elapsed, total_na_imputed
-  ))
   invisible(fold_results)
 }
