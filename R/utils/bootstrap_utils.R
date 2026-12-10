@@ -102,9 +102,9 @@ run_trimming_boot <- function(cfg,
       rd <- rep_dirs[b]
       idx_st <- boot_idxs_loc[[b]]
       g_idx <- unlist(st_to_obs_d0[idx_st], use.names = FALSE)
-      write_csv_formatted(y_d0[g_idx],                       file.path(rd, "y_d0_boot.csv"),        digits = 16)
-      write_csv_formatted(locs_rip_d0[g_idx, , drop = FALSE], file.path(rd, "locs_rip_d0_boot.csv"), digits = 16)
-      write_csv_formatted(X_rip_d0[g_idx, , drop = FALSE],    file.path(rd, "X_rip_d0_boot.csv"),    digits = 16)
+      write_csv_formatted(y_d0[g_idx],                       file.path(rd, "y_d0_boot.csv"),        digits = 12)
+      write_csv_formatted(locs_rip_d0[g_idx, , drop = FALSE], file.path(rd, "locs_rip_d0_boot.csv"), digits = 12)
+      write_csv_formatted(X_rip_d0[g_idx, , drop = FALSE],    file.path(rd, "X_rip_d0_boot.csv"),    digits = 12)
     }
 
     jobs_trim <- lapply(b_reps, function(b) {
@@ -231,9 +231,9 @@ build_boot_trimmed_replicate_datasets <- function(cfg, boot_dir = cfg$paths$outp
       locs_boot_trim <- locs[rep(idx_st, times = n_obs_boot_trim_vec), , drop = FALSE]
       X_boot_trim <- expand_covariates_by_station(X_st[idx_st, , drop = FALSE], n_obs_boot_trim_vec)
 
-      write_csv_formatted(y_boot_trim_scaled, file.path(rd, "y_boot_trim.csv"),        digits = 16)
-      write_csv_formatted(locs_boot_trim,     file.path(rd, "locs_rip_boot_trim.csv"), digits = 16)
-      write_csv_formatted(X_boot_trim,        file.path(rd, "X_rip_boot_trim.csv"),    digits = 16)
+      write_csv_formatted(y_boot_trim_scaled, file.path(rd, "y_boot_trim.csv"),        digits = 12)
+      write_csv_formatted(locs_boot_trim,     file.path(rd, "locs_rip_boot_trim.csv"), digits = 12)
+      write_csv_formatted(X_boot_trim,        file.path(rd, "X_rip_boot_trim.csv"),    digits = 12)
     }
 
     n_obs_boot_d0 <- sum(n_tot_st[idx_st])

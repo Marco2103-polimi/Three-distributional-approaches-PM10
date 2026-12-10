@@ -114,12 +114,12 @@ run_step02_trimming_to_D1 <- function(cfg) {
   locs_rip_d1 <- locs[rep(seq_len(n), times = n_obs_rip_d1), , drop = FALSE]
   X_rip_d1 <- expand_covariates_by_station(X, n_obs_rip_d1)
 
-  write_csv_formatted(locs,           file.path(cfg$paths$d1_trimmed, "locs.csv"),     digits = 22)
-  write_csv_formatted(locs_rip_d1,    file.path(cfg$paths$d1_trimmed, "locs_rip.csv"), digits = 22)
-  write_csv_formatted(data_d1_scaled, file.path(cfg$paths$d1_trimmed, "y.csv"),        digits = 22)
-  write_csv_formatted(X,              file.path(cfg$paths$d1_trimmed, "X.csv"),        digits = 16)
-  write_csv_formatted(X_rip_d1,       file.path(cfg$paths$d1_trimmed, "X_rip.csv"),    digits = 16)
-  write_csv_formatted(X_eval,         file.path(cfg$paths$d1_trimmed, "X_eval.csv"),   digits = 16)
+  write_csv_formatted(locs,           file.path(cfg$paths$d1_trimmed, "locs.csv"),     digits = 12)
+  write_csv_formatted(locs_rip_d1,    file.path(cfg$paths$d1_trimmed, "locs_rip.csv"), digits = 12)
+  write_csv_formatted(data_d1_scaled, file.path(cfg$paths$d1_trimmed, "y.csv"),        digits = 12)
+  write_csv_formatted(X,              file.path(cfg$paths$d1_trimmed, "X.csv"),        digits = 12)
+  write_csv_formatted(X_rip_d1,       file.path(cfg$paths$d1_trimmed, "X_rip.csv"),    digits = 12)
+  write_csv_formatted(X_eval,         file.path(cfg$paths$d1_trimmed, "X_eval.csv"),   digits = 12)
 
   d1_meta <- list(
     df_centraline = df_centraline,

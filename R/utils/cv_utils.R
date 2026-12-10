@@ -94,9 +94,9 @@ generate_spatial_cv_splits <- function(cfg, out_cv_dir = cfg$paths$outputs_cv_s3
       use.names = FALSE
     )
 
-    write_csv_formatted(locs_rip_d0[-idxs_test_global, , drop = FALSE], file.path(fold_dir, "locs_rip_train_d0.csv"), digits = 16)
-    write_csv_formatted(y_d0[-idxs_test_global],                       file.path(fold_dir, "y_train_d0.csv"),        digits = 16)
-    write_csv_formatted(X_rip_d0[-idxs_test_global, , drop = FALSE],    file.path(fold_dir, "X_rip_train_d0.csv"),    digits = 16)
+    write_csv_formatted(locs_rip_d0[-idxs_test_global, , drop = FALSE], file.path(fold_dir, "locs_rip_train_d0.csv"), digits = 12)
+    write_csv_formatted(y_d0[-idxs_test_global],                       file.path(fold_dir, "y_train_d0.csv"),        digits = 12)
+    write_csv_formatted(X_rip_d0[-idxs_test_global, , drop = FALSE],    file.path(fold_dir, "X_rip_train_d0.csv"),    digits = 12)
   }
 
   invisible(list(folds = folds, vec_locs_id_comuni = vec_locs_id_comuni))
@@ -223,9 +223,9 @@ build_cv_trimmed_fold_datasets <- function(cfg, cv_dir = cfg$paths$outputs_cv_s3
     locs_rip_train <- locs[rep(train_station_idxs, times = n_obs_train), , drop = FALSE]
     X_rip_train <- expand_covariates_by_station(X_st[train_station_idxs, , drop = FALSE], n_obs_train)
 
-    write_csv_formatted(locs_rip_train, file.path(fold_dir, "locs_rip_train.csv"), digits = 16)
-    write_csv_formatted(y_train_scaled, file.path(fold_dir, "y_train.csv"),        digits = 16)
-    write_csv_formatted(X_rip_train,    file.path(fold_dir, "X_rip_train.csv"),    digits = 16)
+    write_csv_formatted(locs_rip_train, file.path(fold_dir, "locs_rip_train.csv"), digits = 12)
+    write_csv_formatted(y_train_scaled, file.path(fold_dir, "y_train.csv"),        digits = 12)
+    write_csv_formatted(X_rip_train,    file.path(fold_dir, "X_rip_train.csv"),    digits = 12)
 
     n_tot_tr <- sum(n_tot_st[train_station_idxs])
     n_rem_tr <- sum(n_rem_st[train_station_idxs])

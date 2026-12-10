@@ -5,9 +5,10 @@ ensure_dir <- function(path) {
   invisible(path)
 }
 
-write_csv_formatted <- function(x, path, digits = 22) {
+write_csv_formatted <- function(x, path, digits = 12L) {
   ensure_dir(dirname(path))
-  write.csv(format(x, digits = digits), file = path)
+  d_eff <- min(as.integer(digits), 12L)
+  write.csv(format(x, digits = d_eff, scientific = FALSE, trim = TRUE), file = path)
 }
 
 read_station_locations_scaled <- function(gpkg_path, lon_scale = 5 / 7) {
@@ -25,6 +26,7 @@ read_station_locations_scaled <- function(gpkg_path, lon_scale = 5 / 7) {
     }
   }
 
+  locs <- round(locs, 7L)
   list(df_stations = df_stations, locs = locs)
 }
 

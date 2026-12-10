@@ -7,7 +7,7 @@ transform_altitude <- function(x, s = 300) {
 }
 
 build_covariate_matrix <- function(dens, elev) {
-  cbind(transform_density(dens), transform_altitude(elev))
+  cbind(round(transform_density(dens), 7L), round(transform_altitude(elev), 7L))
 }
 
 expand_covariates_by_station <- function(X, n_obs_rip) {

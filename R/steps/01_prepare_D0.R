@@ -45,12 +45,12 @@ run_step01_prepare_D0 <- function(cfg) {
   alt_eval  <- read.csv(file.path(cfg$paths$covariates, "altitude_northitaly_eval.csv"))$x
   X_eval <- build_covariate_matrix(dens_eval, alt_eval)
 
-  write_csv_formatted(locs,       file.path(cfg$paths$trim_inputs, "locs.csv"),       digits = 22)
-  write_csv_formatted(locs_rip,   file.path(cfg$paths$trim_inputs, "locs_rip.csv"),   digits = 22)
-  write_csv_formatted(data_scaled,file.path(cfg$paths$trim_inputs, "y.csv"),          digits = 22)
-  write_csv_formatted(X,          file.path(cfg$paths$trim_inputs, "X.csv"),          digits = 16)
-  write_csv_formatted(X_rip,      file.path(cfg$paths$trim_inputs, "X_rip.csv"),      digits = 16)
-  write_csv_formatted(X_eval,     file.path(cfg$paths$trim_inputs, "X_eval.csv"),     digits = 16)
+  write_csv_formatted(locs,       file.path(cfg$paths$trim_inputs, "locs.csv"),       digits = 12)
+  write_csv_formatted(locs_rip,   file.path(cfg$paths$trim_inputs, "locs_rip.csv"),   digits = 12)
+  write_csv_formatted(data_scaled,file.path(cfg$paths$trim_inputs, "y.csv"),          digits = 12)
+  write_csv_formatted(X,          file.path(cfg$paths$trim_inputs, "X.csv"),          digits = 12)
+  write_csv_formatted(X_rip,      file.path(cfg$paths$trim_inputs, "X_rip.csv"),      digits = 12)
+  write_csv_formatted(X_eval,     file.path(cfg$paths$trim_inputs, "X_eval.csv"),     digits = 12)
 
   metadata <- list(
     df_centraline = df_centraline,

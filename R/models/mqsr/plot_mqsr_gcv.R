@@ -16,8 +16,8 @@ plot_mqsr_gcv <- function(fit_dir, fig_dir) {
 
   u_alphas <- sort(unique(scores$alpha))
 
-  build_clean_gcv_facet <- function(sub_alphas, ncol_val, nrow_val) {
-    sc_sub  <- scores[scores$alpha %in% sub_alphas, , drop = FALSE]
+  build_clean_gcv_facet <- function(sub_alphas, ncol_val, nrow_val, x_min = -7.0) {
+    sc_sub  <- scores[scores$alpha %in% sub_alphas & scores$log10_lambda >= x_min - 1e-9, , drop = FALSE]
     sel_sub <- sel[sel$alpha %in% sub_alphas, , drop = FALSE]
     min_sub <- sc_sub[sc_sub$selected == 1L, , drop = FALSE]
 
@@ -37,7 +37,7 @@ plot_mqsr_gcv <- function(fit_dir, fig_dir) {
         linetype = "dashed", color = "#C00000", linewidth = 0.65
       ) +
       geom_point(data = min_sub, color = "#C00000", size = 2.1) +
-      scale_x_continuous(breaks = seq(-8, -3, by = 1)) +
+      scale_x_continuous(breaks = seq(x_min, -3, by = 1)) +
       scale_y_continuous(labels = function(x) format(x, digits = 3, scientific = FALSE, trim = TRUE)) +
       facet_wrap(~ alpha_expr, nrow = nrow_val, ncol = ncol_val, scales = "free_y", labeller = label_parsed) +
       labs(
@@ -64,7 +64,8 @@ plot_mqsr_gcv <- function(fit_dir, fig_dir) {
       i2 <- min(length(u_alphas), pg * per_page)
       sub_a <- u_alphas[i1:i2]
       n_rows_pg <- ceiling(length(sub_a) / 2L)
-      p_pg <- build_clean_gcv_facet(sub_a, ncol_val = 2L, nrow_val = n_rows_pg)
+      x_min_pg <- if (max(sub_a) <= 0.59 + 1e-9) -6.0 else -7.0
+      p_pg <- build_clean_gcv_facet(sub_a, ncol_val = 2L, nrow_val = n_rows_pg, x_min = x_min_pg)
       print(p_pg)
     }
   }, finally = {
