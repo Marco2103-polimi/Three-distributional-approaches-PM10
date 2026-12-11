@@ -46,16 +46,22 @@ compute_bsa_aligned_fpca <- function(df_obs,
     requireNamespace("fda", quietly = TRUE)
   })
 
-  aligned_smoothed <- robCompositions::smoothSplines(
-    k = bp$spline_k,
-    l = bp$spline_l,
-    alpha = bp$spline_alpha,
-    data = hist_matrix,
-    xcp = bp$spline_xcp,
-    knots = bp$spline_knots,
-    num_points = bp$spline_num_points,
-    prior = bp$spline_prior
+  capture.output(
+    {
+      aligned_smoothed <- robCompositions::smoothSplines(
+        k = bp$spline_k,
+        l = bp$spline_l,
+        alpha = bp$spline_alpha,
+        data = hist_matrix,
+        xcp = bp$spline_xcp,
+        knots = bp$spline_knots,
+        num_points = bp$spline_num_points,
+        prior = bp$spline_prior
+      )
+    }, 
+    file = tempfile(fileext = ".toremove")
   )
+  
   densities_matrix <- aligned_smoothed$Y
   z_grid <- seq(0, 1, length.out = bp$spline_num_points)
 
