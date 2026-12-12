@@ -12,7 +12,8 @@ run_bsa_frk_fit <- function(cfg) {
     df_centraline = d1_meta$df_centraline,
     df_q1_st = df_q1_st,
     df_q99_st = df_q99_st,
-    bp = bp
+    bp = bp, 
+    CV_error_plot_dir = cfg$paths$paper_figures_supp
   )
 
   baus_rds <- readRDS(cfg$paths$cfrk_baus_rds)

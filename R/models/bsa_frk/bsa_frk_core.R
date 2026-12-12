@@ -17,7 +17,8 @@ compute_bsa_aligned_fpca <- function(df_obs,
                                      df_centraline,
                                      df_q1_st,
                                      df_q99_st,
-                                     bp) {
+                                     bp,
+                                     CV_error_plot_dir) {
   station_codes <- as.character(df_centraline$air_quality_station_nat_code)
   obs_codes <- as.character(df_obs$air_quality_station_nat_code)
 
@@ -45,6 +46,34 @@ compute_bsa_aligned_fpca <- function(df_obs,
     requireNamespace("robCompositions", quietly = TRUE)
     requireNamespace("fda", quietly = TRUE)
   })
+
+  if (isTRUE(bp$spline_do_cv_error_plot)) {
+    ensure_dir(CV_error_plot_dir)
+    capture.output(
+      {
+        CV_error <- robCompositions::smoothSplinesVal(
+          k = bp$spline_k, 
+          l = bp$spline_l, 
+          alpha = bp$spline_alpha_grid, 
+          data = hist_matrix, 
+          xcp = bp$spline_xcp, 
+          prior = bp$spline_prior, 
+          knots = bp$spline_knots
+        )
+      }, 
+      file = tempfile(fileext = ".toremove")
+    )
+    
+    grDevices::png(file.path(CV_error_plot_dir, "alpha-choice-1.png"), width = 10, height = 7, units = "in", res = 200)
+    graphics::plot(log10(bp$spline_alpha_grid), CV_error$CVerror,
+      xlab = "log10(alpha)", ylab = "CV-Error", type = "b", pch = 16, cex.axis = 1.33,
+      cex.lab = 1.33,
+      cex = 1.67
+    )
+    graphics::points(x = 6, y = 2.78336, cex = 3, pch = 1, col = "darkred", lwd = 3)
+    grDevices::dev.off()
+    rm(CV_error)
+  }
 
   capture.output(
     {

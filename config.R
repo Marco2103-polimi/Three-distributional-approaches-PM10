@@ -134,24 +134,27 @@ get_project_config <- function(project_root = NULL) {
       K = 1L
     ),
     bsa_frk_params = list(
-      hist_breaks        = seq(-0.035, 1.015, by = 0.05),
-      spline_xcp         = seq(0, 1, by = 0.05),
-      spline_k           = 3L,
-      spline_l           = 2L,
-      spline_alpha       = 10^5.5,
-      spline_knots       = 7L,
-      spline_num_points  = 5555L,
-      spline_prior       = "perks",
-      clr_nbasis         = 20L,
-      clr_norder         = 4L,
-      clr_lambda         = 1e-10,
-      nharm              = 4L,
-      basis_regular      = 1L,
-      basis_type         = "Gaussian",
-      basis_nres         = 2L,
-      k_type             = "block-exponential",
-      seed               = 1L,
-      crs_epsg           = 32632L
+      hist_breaks             = seq(-0.035, 1.015, by = 0.05),
+      spline_xcp              = seq(0, 1, by = 0.05),
+      spline_k                = 3L,
+      spline_l                = 2L,
+      spline_alpha            = 10 ^ 6,
+      spline_alpha_grid       = 10 ^ seq(3.5, 7, by = 0.1),
+      spline_do_cv_error_plot = FALSE,
+      # FALSE by default so the cv_error plot is not re-created each time
+      spline_knots            = 7L,
+      spline_num_points       = 5555L,
+      spline_prior            = "perks",
+      clr_nbasis              = 20L,
+      clr_norder              = 4L,
+      clr_lambda              = 1e-10,
+      nharm                   = 4L,
+      basis_regular           = 1L,
+      basis_type              = "Gaussian",
+      basis_nres              = 2L,
+      k_type                  = "block-exponential",
+      seed                    = 1L,
+      crs_epsg                = 32632L
     )
   )
 }
