@@ -141,7 +141,7 @@ get_project_config <- function(project_root = NULL) {
       spline_alpha            = 10 ^ 6,
       spline_alpha_grid       = 10 ^ seq(3.5, 7, by = 0.1),
       spline_do_cv_error_plot = FALSE,
-      # FALSE by default so the cv_error plot is not re-created each time
+      # FALSE by default since robCompositions::smoothSplinesVal may exhibit some numerical issues
       spline_knots            = 7L,
       spline_num_points       = 5555L,
       spline_prior            = "perks",
