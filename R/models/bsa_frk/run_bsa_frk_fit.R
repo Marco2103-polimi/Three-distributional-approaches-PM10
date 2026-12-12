@@ -16,6 +16,10 @@ run_bsa_frk_fit <- function(cfg) {
     CV_error_plot_dir = cfg$paths$paper_figures_supp
   )
 
+  r_st <- df_q99_st$sol[match(fpca_obj$station_codes, as.character(df_q99_st$nat_code))] -
+          df_q1_st$sol[match(fpca_obj$station_codes, as.character(df_q1_st$nat_code))]
+  plot_bsa_score_vs_range(fpca_obj$scores, r_st, out_dir = cfg$paths$paper_figures_supp)
+
   baus_rds <- readRDS(cfg$paths$cfrk_baus_rds)
   baus_sp <- baus_rds$GridBAUs
   baus_sp$altitude_trans <- baus_sp$Elevazione

@@ -527,3 +527,28 @@ fit_predict_bsa_frk_scores_serial <- function(stations_sp,
     score_times = score_times
   )
 }
+
+# Score-vs-range diagnostic (review Q3(a)). Only step 03 passes out_dir;
+# steps 04/05/06 never call this, and the NULL default keeps it a no-op.
+plot_bsa_score_vs_range <- function(scores, r, out_dir = NULL) {
+  if (is.null(out_dir)) return(invisible(NULL))
+  ensure_dir(out_dir)
+  png(file.path(out_dir, "fig_bsa_score_vs_range.png"),
+      width = 10, height = 8, units = "in", res = 200)
+  par(mfrow = c(2, 2))
+  for (j in seq_len(ncol(scores))) {
+    plot(r, scores[, j], pch = 16, cex = 0.7, col = "grey40",
+         xlab = "r = Q99 - Q1", ylab = paste("FPCA score", j))
+    abline(lm(scores[, j] ~ r), col = "darkred", lwd = 2)
+    ct <- cor.test(r, scores[, j])
+    lab <- sprintf("r = %.3f", ct$estimate)
+    u <- par("usr")  # user coords of the current panel (Inf coords get clipped)
+    if (j <= 2L) {  # panels 1-2: bottom right
+      text(u[2] * 0.9, u[3] * 0.9, lab, cex = 1.5)
+    } else {        # panels 3-4: top right
+      text(u[2] * 0.9, u[4] * 0.9, lab, cex = 1.5)
+    }
+  }
+  dev.off()
+  invisible(NULL)
+}
