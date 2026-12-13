@@ -1,8 +1,9 @@
-plot_mqsr_gcv <- function(fit_dir, fig_dir) {
+plot_mqsr_gcv <- function(fit_dir, fig_dir, fig_dir_selected = fig_dir) {
   suppressPackageStartupMessages({
     library(ggplot2)
   })
   ensure_dir(fig_dir)
+  ensure_dir(fig_dir_selected)
 
   scores_path <- file.path(fit_dir, "gcv_scores.csv")
   sel_path    <- file.path(fit_dir, "lambda_selected.csv")
@@ -87,7 +88,7 @@ plot_mqsr_gcv <- function(fit_dir, fig_dir) {
       panel.grid.minor = element_blank()
     )
 
-  out_sel <- file.path(fig_dir, "fig_mqsr_gcv_selected.png")
+  out_sel <- file.path(fig_dir_selected, "fig_mqsr_gcv_selected.png")
   ggsave(filename = out_sel, plot = p_sel, device = "png", width = 9.5, height = 5.0, dpi = 300, bg = "white")
 
   invisible(list(pdf_all = out_pdf, selected = out_sel))

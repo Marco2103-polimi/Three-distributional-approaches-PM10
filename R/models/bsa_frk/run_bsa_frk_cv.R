@@ -28,13 +28,13 @@ run_bsa_frk_cv <- function(cfg, cv_dir = cfg$paths$outputs_cv_s30) {
   sp::coordnames(all_stations_sp) <- c("x", "y")
 
   set.seed(bp$seed)
-  basis_obj <- FRK::auto_basis(
+  basis_obj <- suppressWarnings(FRK::auto_basis(
     manifold = FRK::plane(),
     regular = bp$basis_regular,
     data = all_stations_sp,
     nres = as.integer(bp$basis_nres),
     type = bp$basis_type
-  )
+  ))
   n_basis <- attributes(basis_obj)$n
 
   n_workers <- min(8L, as.integer(cfg$cv_workers), n_fold)

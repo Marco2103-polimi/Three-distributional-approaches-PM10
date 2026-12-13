@@ -24,7 +24,11 @@ run_mqsr_fit <- function(cfg) {
   )
 
   if (exists("plot_mqsr_gcv", mode = "function")) {
-    plot_mqsr_gcv(fit_dir = cfg$paths$outputs_mqsr, fig_dir = cfg$paths$paper_figures_extra)
+    plot_mqsr_gcv(
+      fit_dir = cfg$paths$outputs_mqsr,
+      fig_dir = cfg$paths$paper_figures_extra,
+      fig_dir_selected = cfg$paths$paper_figures_supp
+    )
   }
 
   cat("  Step 03 [MQSR]: Complete.\n")

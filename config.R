@@ -35,6 +35,7 @@ get_project_config <- function(project_root = NULL) {
       outputs_extra_comp      = file.path(project_root, "outputs/extra/competitors"),
       outputs_extra_ubk       = file.path(project_root, "outputs/extra/competitors/ubk"),
       outputs_extra_frechet   = file.path(project_root, "outputs/extra/competitors/frechet"),
+      outputs_extra_loc_frechet = file.path(project_root, "outputs/extra/competitors/loc_frechet"),
       outputs_extra_empirical = file.path(project_root, "outputs/extra/competitors/empirical"),
       logs                    = file.path(project_root, "log")
     ),
@@ -132,6 +133,10 @@ get_project_config <- function(project_root = NULL) {
     ),
     empirical_params = list(
       K = 1L
+    ),
+    loc_frechet_params = list(
+      bw_reg = c(0.5, 0.5),
+      kernel_reg = "gauss"
     ),
     bsa_frk_params = list(
       hist_breaks             = seq(-0.035, 1.015, by = 0.05),

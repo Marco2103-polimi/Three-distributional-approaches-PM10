@@ -31,14 +31,14 @@ cfrk_get_grid <- function(domain_sf, grid_xnum = 80L, grid_ynum = 80L, crs_epsg 
 
 cfrk_get_grid_baus <- function(domain_grid, cellsize = 1600, seed = 1L) {
   set.seed(seed)
-  grid_baus <- FRK::auto_BAUs(
+  grid_baus <- suppressWarnings(FRK::auto_BAUs(
     manifold = FRK::plane(),
     cellsize = c(cellsize, cellsize),
     type = "grid",
     data = domain_grid,
     convex = -0.05,
     nonconvex_hull = FALSE
-  )
+  ))
   grid_baus$fs <- 1
   grid_baus
 }
@@ -52,13 +52,13 @@ cfrk_subset_intersecting_grid <- function(grid_baus, comuni_sf) {
 
 cfrk_get_basis <- function(domain_grid, basis_type = "Gaussian", basis_nres = 3L, seed = 1L) {
   set.seed(seed)
-  FRK::auto_basis(
+  suppressWarnings(FRK::auto_basis(
     manifold = FRK::plane(),
     data = domain_grid,
     nres = basis_nres,
     type = basis_type,
     regular = 0
-  )
+  ))
 }
 
 cfrk_interp_pop_on_baus <- function(grid_baus1, eval_points_raw, dens_eval, crs_epsg = 32632L) {
@@ -106,6 +106,10 @@ cfrk_interp_elev_on_baus <- function(grid_baus1, eudem_tif_path, crs_epsg = 3263
   if (!file.exists(eudem_tif_path)) {
     stop("Required EU-DEM raster for building CFRK BAUs not found: ", eudem_tif_path)
   }
+
+  old_prog <- terra::terraOptions(print = FALSE)$progress
+  terra::terraOptions(progress = 0)
+  on.exit(terra::terraOptions(progress = old_prog), add = TRUE)
 
   r_orig <- terra::rast(eudem_tif_path)
   r_res <- terra::aggregate(r_orig, fact = 4, fun = mean)
@@ -262,7 +266,7 @@ fit_predict_cfrk_single <- function(data_spdf,
                                     print_lik = FALSE) {
   FRK::opts_FRK$set("progress", FALSE)
   FRK::opts_FRK$set("verbose", FALSE)
-  suppressMessages(invisible(utils::capture.output({
+  suppressWarnings(suppressMessages(invisible(utils::capture.output({
     s_model <- FRK::SRE(
       f = stats::as.formula("Y1 ~ Popolazione.P1 + Elevazione"),
       data = list(data_spdf),
@@ -281,7 +285,7 @@ fit_predict_cfrk_single <- function(data_spdf,
     )
 
     baus_pred <- FRK::predict(s_fit, obs_fs = obs_fs)
-  })))
+  }))))
   pred_df <- methods::as(baus_pred, "data.frame")
 
   pred_spdf <- sp::SpatialPixelsDataFrame(

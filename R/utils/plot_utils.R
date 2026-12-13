@@ -150,14 +150,15 @@ plot_showcase_densities <- function(densities_list, out_path, xmax_plot = NULL) 
 }
 
 get_paper_method_colors <- function() {
-  mako_pal <- viridis::mako(100)[c(15, 32, 48, 65, 82)]
+  mako_pal <- viridis::mako(100)[c(15, 32, 48, 65, 82, 92)]
   c(
-    "CFRK"      = mako_pal[3L],
-    "MQSR"      = mako_pal[2L],
-    "BSA-FRK"   = mako_pal[1L],
-    "UBK"       = mako_pal[4L],
-    "Frechet"   = mako_pal[5L],
-    "Empirical" = "navyblue"
+    "CFRK"          = mako_pal[3L],
+    "MQSR"          = mako_pal[2L],
+    "BSA-FRK"       = mako_pal[1L],
+    "UBK"           = mako_pal[4L],
+    "Frechet"       = mako_pal[5L],
+    "Local Frechet" = mako_pal[6L],
+    "Empirical"     = "navyblue"
   )
 }
 
@@ -427,13 +428,13 @@ plot_cv_boxplots_2x2 <- function(fold_metrics_list, out_path) {
     d
   }))
 
-  exc_order  <- c("Empirical", "UBK", "Frechet", "CFRK", "MQSR", "BSA-FRK")
-  dist_order <- c("Empirical", "Frechet", "MQSR", "BSA-FRK")
+  exc_order  <- c("Empirical", "UBK", "Frechet", "Local Frechet", "CFRK", "MQSR", "BSA-FRK")
+  dist_order <- c("Empirical", "Frechet", "Local Frechet", "MQSR", "BSA-FRK")
 
   paper_theme <- ggplot2::theme_minimal(base_size = 22) +
     ggplot2::theme(
       axis.title.y = ggplot2::element_text(size = 24, color = "black", margin = ggplot2::margin(r = 8)),
-      axis.text.x = ggplot2::element_text(size = 17.5, color = "black"),
+      axis.text.x = ggplot2::element_text(size = 14, color = "black"),
       axis.text.y = ggplot2::element_text(size = 19, color = "black"),
       axis.ticks.x = ggplot2::element_blank(),
       legend.position = "none"
@@ -470,7 +471,7 @@ plot_cv_boxplots_2x2 <- function(fold_metrics_list, out_path) {
     filename = out_path,
     plot = combined,
     device = "png",
-    width = 16,
+    width = 18,
     height = 10.5,
     dpi = 300,
     bg = "white"
@@ -482,7 +483,7 @@ plot_cv_boxplot_single_metric <- function(fold_metrics_list,
                                           metric_col,
                                           ylab,
                                           out_path,
-                                          method_order = c("Empirical", "UBK", "Frechet", "CFRK", "MQSR", "BSA-FRK")) {
+                                          method_order = c("Empirical", "UBK", "Frechet", "Local Frechet", "CFRK", "MQSR", "BSA-FRK")) {
   ensure_dir(dirname(out_path))
   cols_m <- get_paper_method_colors()
 
@@ -513,6 +514,7 @@ plot_cv_boxplot_single_metric <- function(fold_metrics_list,
     ggplot2::labs(title = "", y = ylab, x = "") +
     ggplot2::theme_minimal(base_size = 18) +
     ggplot2::theme(
+      axis.text.x = ggplot2::element_text(size = 14.5, color = "black"),
       axis.ticks.x = ggplot2::element_blank(),
       legend.position = "none"
     )
@@ -521,7 +523,7 @@ plot_cv_boxplot_single_metric <- function(fold_metrics_list,
     filename = out_path,
     plot = p,
     device = "png",
-    width = 8.5,
+    width = 10.5,
     height = 5.5,
     dpi = 300,
     bg = "white"
@@ -1296,7 +1298,7 @@ plot_cv_summary_table <- function(summary_df, out_path) {
   x_method <- 0.15
   block_w <- 3.0
   gap_w <- 0.38
-  x_start <- 2.25
+  x_start <- 2.55
 
   col_x <- numeric(n_m * 3L)
   spanner_x <- numeric(n_m)
@@ -1441,7 +1443,7 @@ plot_cv_summary_table <- function(summary_df, out_path) {
     plot = p,
     device = "png",
     width = 16.5,
-    height = 4.4,
+    height = 4.7,
     dpi = 300,
     bg = "white"
   )

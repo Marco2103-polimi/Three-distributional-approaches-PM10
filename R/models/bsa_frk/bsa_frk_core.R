@@ -90,7 +90,7 @@ compute_bsa_aligned_fpca <- function(df_obs,
         num_points = bp$spline_num_points,
         prior = bp$spline_prior
       )
-    }, 
+    },
     file = tempfile(fileext = ".toremove")
   )
   
@@ -207,13 +207,13 @@ fit_predict_bsa_frk_scores <- function(stations_sp,
   })
 
   set.seed(bp$seed)
-  basis_obj <- FRK::auto_basis(
+  basis_obj <- suppressWarnings(FRK::auto_basis(
     manifold = FRK::plane(),
     regular = bp$basis_regular,
     data = stations_sp,
     nres = nres,
     type = bp$basis_type
-  )
+  ))
   n_basis <- attributes(basis_obj)$n
 
   eff_workers <- min(as.integer(n_workers), bp$nharm)
@@ -235,7 +235,7 @@ fit_predict_bsa_frk_scores <- function(stations_sp,
   fit_one_score <- function(l_idx, st_sp, bs_sp, bas_obj, com_utm, k_type_arg, bau_to_comuni) {
     t_s <- proc.time()[[3L]]
     fml <- stats::as.formula(sprintf("score%d ~ altitude_trans + densPOP21_trans", l_idx))
-    suppressMessages(invisible(utils::capture.output({
+    suppressWarnings(suppressMessages(invisible(utils::capture.output({
       sre_obj <- FRK::SRE(
         f = fml,
         data = list(st_sp),
@@ -247,7 +247,7 @@ fit_predict_bsa_frk_scores <- function(stations_sp,
       )
       sre_fit <- FRK::SRE.fit(object = sre_obj, method = "EM")
       pred_baus <- FRK::predict(sre_fit, percentiles = NULL)
-    })))
+    }))))
     mu_com <- bau_to_comuni(pred_baus, com_utm)
     elapsed_s <- proc.time()[[3L]] - t_s
     list(
@@ -481,7 +481,7 @@ fit_predict_bsa_frk_scores_serial <- function(stations_sp,
   for (l_idx in seq_len(bp$nharm)) {
     t_s <- proc.time()[[3L]]
     fml <- stats::as.formula(sprintf("score%d ~ altitude_trans + densPOP21_trans", l_idx))
-    suppressMessages(invisible(utils::capture.output({
+    suppressWarnings(suppressMessages(invisible(utils::capture.output({
       sre_obj <- FRK::SRE(
         f = fml,
         data = list(stations_sp),
@@ -493,7 +493,7 @@ fit_predict_bsa_frk_scores_serial <- function(stations_sp,
       )
       sre_fit <- FRK::SRE.fit(object = sre_obj, method = "EM")
       pred_baus_list[[l_idx]] <- FRK::predict(sre_fit, percentiles = NULL)
-    })))
+    }))))
     score_mat[, l_idx] <- bsa_frk_bau_to_comuni_mean(pred_baus_list[[l_idx]], target_comuni_utm)
     score_times[l_idx] <- proc.time()[[3L]] - t_s
   }

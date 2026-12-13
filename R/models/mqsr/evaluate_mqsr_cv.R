@@ -250,7 +250,8 @@ evaluate_mqsr_cv <- function(cfg,
 
   comp_cv_files <- file.path(cv_dir, c(
     "fold_metrics_Empirical.rds", "fold_metrics_UBK.rds",
-    "fold_metrics_Frechet.rds", "fold_metrics_CFRK.rds", "fold_metrics_BSA_FRK.rds"
+    "fold_metrics_Frechet.rds", "fold_metrics_Loc_Frechet.rds",
+    "fold_metrics_CFRK.rds", "fold_metrics_BSA_FRK.rds"
   ))
   if (exists("update_cv_boxplots_2x2", mode = "function") && any(file.exists(comp_cv_files))) {
     update_cv_boxplots_2x2(cv_dir = cv_dir, fig_dir = fig_dir)

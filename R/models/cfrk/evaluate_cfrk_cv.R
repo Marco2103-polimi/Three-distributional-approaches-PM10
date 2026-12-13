@@ -72,12 +72,13 @@ evaluate_cfrk_cv <- function(cfg,
 
 update_cv_boxplots_2x2 <- function(cv_dir, fig_dir) {
   model_files <- c(
-    "Empirical" = file.path(cv_dir, "fold_metrics_Empirical.rds"),
-    "UBK"       = file.path(cv_dir, "fold_metrics_UBK.rds"),
-    "Frechet"   = file.path(cv_dir, "fold_metrics_Frechet.rds"),
-    "CFRK"      = file.path(cv_dir, "fold_metrics_CFRK.rds"),
-    "MQSR"      = file.path(cv_dir, "fold_metrics_MQSR.rds"),
-    "BSA-FRK"   = file.path(cv_dir, "fold_metrics_BSA_FRK.rds")
+    "Empirical"     = file.path(cv_dir, "fold_metrics_Empirical.rds"),
+    "UBK"           = file.path(cv_dir, "fold_metrics_UBK.rds"),
+    "Frechet"       = file.path(cv_dir, "fold_metrics_Frechet.rds"),
+    "Local Frechet" = file.path(cv_dir, "fold_metrics_Loc_Frechet.rds"),
+    "CFRK"          = file.path(cv_dir, "fold_metrics_CFRK.rds"),
+    "MQSR"          = file.path(cv_dir, "fold_metrics_MQSR.rds"),
+    "BSA-FRK"       = file.path(cv_dir, "fold_metrics_BSA_FRK.rds")
   )
   fold_metrics_list <- list()
   for (m_name in names(model_files)) {
@@ -96,12 +97,13 @@ update_cv_boxplots_2x2 <- function(cv_dir, fig_dir) {
 
 update_cv_p45_boxplot <- function(cv_dir, fig_dir_supp) {
   model_files <- c(
-    "Empirical" = file.path(cv_dir, "fold_metrics_Empirical_p45.rds"),
-    "UBK"       = file.path(cv_dir, "fold_metrics_UBK_p45.rds"),
-    "Frechet"   = file.path(cv_dir, "fold_metrics_Frechet_p45.rds"),
-    "CFRK"      = file.path(cv_dir, "fold_metrics_CFRK_p45.rds"),
-    "MQSR"      = file.path(cv_dir, "fold_metrics_MQSR_p45.rds"),
-    "BSA-FRK"   = file.path(cv_dir, "fold_metrics_BSA_FRK_p45.rds")
+    "Empirical"     = file.path(cv_dir, "fold_metrics_Empirical_p45.rds"),
+    "UBK"           = file.path(cv_dir, "fold_metrics_UBK_p45.rds"),
+    "Frechet"       = file.path(cv_dir, "fold_metrics_Frechet_p45.rds"),
+    "Local Frechet" = file.path(cv_dir, "fold_metrics_Loc_Frechet_p45.rds"),
+    "CFRK"          = file.path(cv_dir, "fold_metrics_CFRK_p45.rds"),
+    "MQSR"          = file.path(cv_dir, "fold_metrics_MQSR_p45.rds"),
+    "BSA-FRK"       = file.path(cv_dir, "fold_metrics_BSA_FRK_p45.rds")
   )
   fold_metrics_list <- list()
   for (m_name in names(model_files)) {
@@ -193,12 +195,13 @@ generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
   ensure_dir(tbl_dir)
 
   model_files <- c(
-    "Empirical" = file.path(cv_dir, "fold_metrics_Empirical.rds"),
-    "UBK"       = file.path(cv_dir, "fold_metrics_UBK.rds"),
-    "Frechet"   = file.path(cv_dir, "fold_metrics_Frechet.rds"),
-    "CFRK"      = file.path(cv_dir, "fold_metrics_CFRK.rds"),
-    "MQSR"      = file.path(cv_dir, "fold_metrics_MQSR.rds"),
-    "BSA-FRK"   = file.path(cv_dir, "fold_metrics_BSA_FRK.rds")
+    "Empirical"     = file.path(cv_dir, "fold_metrics_Empirical.rds"),
+    "UBK"           = file.path(cv_dir, "fold_metrics_UBK.rds"),
+    "Frechet"       = file.path(cv_dir, "fold_metrics_Frechet.rds"),
+    "Local Frechet" = file.path(cv_dir, "fold_metrics_Loc_Frechet.rds"),
+    "CFRK"          = file.path(cv_dir, "fold_metrics_CFRK.rds"),
+    "MQSR"          = file.path(cv_dir, "fold_metrics_MQSR.rds"),
+    "BSA-FRK"       = file.path(cv_dir, "fold_metrics_BSA_FRK.rds")
   )
   fold_metrics_list <- list()
   for (m_name in names(model_files)) {
@@ -213,10 +216,10 @@ generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
   }
 
   metric_specs <- list(
-    list(col = "RMSE_p",   title = "RMSE(p) - Pairwise Wilcoxon (Bonferroni)",       methods = c("Empirical", "UBK", "Frechet", "CFRK", "MQSR", "BSA-FRK"), cell_size = 1.95),
-    list(col = "RMSE_q95", title = "RMSE(q_0.95) - Pairwise Wilcoxon (Bonferroni)",  methods = c("Empirical", "Frechet", "MQSR", "BSA-FRK"),                 cell_size = 2.55),
-    list(col = "W2",       title = "Wasserstein (W2) - Pairwise Wilcoxon (Bonf.)",   methods = c("Empirical", "Frechet", "MQSR", "BSA-FRK"),                 cell_size = 2.55),
-    list(col = "CRPS",     title = "CRPS - Pairwise Wilcoxon (Bonferroni)",          methods = c("Empirical", "Frechet", "MQSR", "BSA-FRK"),                 cell_size = 2.55)
+    list(col = "RMSE_p",   title = "RMSE(p) - Pairwise Wilcoxon (Bonferroni)",       methods = c("Empirical", "UBK", "Frechet", "Local Frechet", "CFRK", "MQSR", "BSA-FRK"), cell_size = 1.65),
+    list(col = "RMSE_q95", title = "RMSE(q_0.95) - Pairwise Wilcoxon (Bonferroni)",  methods = c("Empirical", "Frechet", "Local Frechet", "MQSR", "BSA-FRK"),                 cell_size = 2.15),
+    list(col = "W2",       title = "Wasserstein (W2) - Pairwise Wilcoxon (Bonf.)",   methods = c("Empirical", "Frechet", "Local Frechet", "MQSR", "BSA-FRK"),                 cell_size = 2.15),
+    list(col = "CRPS",     title = "CRPS - Pairwise Wilcoxon (Bonferroni)",          methods = c("Empirical", "Frechet", "Local Frechet", "MQSR", "BSA-FRK"),                 cell_size = 2.15)
   )
 
   plots <- vector("list", length(metric_specs))
@@ -243,7 +246,7 @@ generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
     df_k <- df_k[, c("Metric", "Row_Method", "Col_Method", "Hypothesis", "p_raw", "p_bonf", "Signif")]
     csv_parts[[k]] <- df_k
 
-    w_ind <- if (length(avail) >= 6L) 11 else 8.5
+    w_ind <- if (length(avail) >= 7L) 12.2 else if (length(avail) >= 6L) 11 else 9.5
     h_ind <- if (length(avail) >= 6L) 7.5 else 6.0
     ggplot2::ggsave(
       filename = file.path(tbl_dir, paste0("wilcox_bonf_", sp$col, ".png")),
@@ -271,12 +274,13 @@ generate_cv_summary_table <- function(cv_dir, fig_dir_supp) {
   ensure_dir(fig_dir_supp)
 
   method_specs <- list(
-    list(method = "Empirical", main = "fold_metrics_Empirical.rds", p45 = "fold_metrics_Empirical_p45.rds"),
-    list(method = "UBK",       main = "fold_metrics_UBK.rds",       p45 = "fold_metrics_UBK_p45.rds"),
-    list(method = "Frechet",   main = "fold_metrics_Frechet.rds",   p45 = "fold_metrics_Frechet_p45.rds"),
-    list(method = "CFRK",      main = "fold_metrics_CFRK.rds",      p45 = "fold_metrics_CFRK_p45.rds"),
-    list(method = "MQSR",      main = "fold_metrics_MQSR.rds",      p45 = "fold_metrics_MQSR_p45.rds"),
-    list(method = "BSA-FRK",   main = "fold_metrics_BSA_FRK.rds",   p45 = "fold_metrics_BSA_FRK_p45.rds")
+    list(method = "Empirical",     main = "fold_metrics_Empirical.rds",   p45 = "fold_metrics_Empirical_p45.rds"),
+    list(method = "UBK",           main = "fold_metrics_UBK.rds",         p45 = "fold_metrics_UBK_p45.rds"),
+    list(method = "Frechet",       main = "fold_metrics_Frechet.rds",     p45 = "fold_metrics_Frechet_p45.rds"),
+    list(method = "Local Frechet", main = "fold_metrics_Loc_Frechet.rds", p45 = "fold_metrics_Loc_Frechet_p45.rds"),
+    list(method = "CFRK",          main = "fold_metrics_CFRK.rds",        p45 = "fold_metrics_CFRK_p45.rds"),
+    list(method = "MQSR",          main = "fold_metrics_MQSR.rds",        p45 = "fold_metrics_MQSR_p45.rds"),
+    list(method = "BSA-FRK",       main = "fold_metrics_BSA_FRK.rds",     p45 = "fold_metrics_BSA_FRK_p45.rds")
   )
 
   calc_stats <- function(x) {
