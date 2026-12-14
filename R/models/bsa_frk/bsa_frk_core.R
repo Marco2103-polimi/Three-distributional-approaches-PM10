@@ -552,3 +552,29 @@ plot_bsa_score_vs_range <- function(scores, r, out_dir = NULL) {
   dev.off()
   invisible(NULL)
 }
+
+# Range-vs-shape-moments diagnostic (review Q3(a)): r = Q99 - Q1 vs
+# skewness / excess kurtosis of the raw PM10 values. Only step 03 passes
+# out_dir; the NULL default keeps it a no-op elsewhere.
+plot_bsa_range_vs_moments <- function(r, skew, kurt, out_dir = NULL) {
+  if (is.null(out_dir)) return(invisible(NULL))
+  ensure_dir(out_dir)
+  png(file.path(out_dir, "fig_bsa_range_vs_moments.png"),
+      width = 10, height = 5, units = "in", res = 200)
+  par(mfrow = c(1, 2))
+  for (nm in c("skew", "kurt")) {
+    v <- if (nm == "skew") skew else kurt
+    plot(r, v, pch = 16, cex = 0.7, col = "grey40",
+         xlab = "r = Q99 - Q1", ylab = nm)
+    abline(lm(v ~ r), col = "darkred", lwd = 2)
+    ct <- cor.test(r, v)
+    u <- par("usr")
+    if (nm == "skew") {
+      text(85, 0.4, sprintf("r = %.3f", ct$estimate), cex = 1.5)
+    } else {
+      text(85, 3.3 , sprintf("r = %.3f", ct$estimate), cex = 1.5)
+    }
+  }
+  dev.off()
+  invisible(NULL)
+}

@@ -20,6 +20,16 @@ run_bsa_frk_fit <- function(cfg) {
           df_q1_st$sol[match(fpca_obj$station_codes, as.character(df_q1_st$nat_code))]
   plot_bsa_score_vs_range(fpca_obj$scores, r_st, out_dir = cfg$paths$paper_figures_supp)
 
+  obs_st <- as.character(d1_meta$df_observations_D1$air_quality_station_nat_code)
+  mom_st <- do.call(rbind, lapply(split(d1_meta$df_observations_D1$values_numeric, obs_st), function(v) {
+    d <- v - mean(v)
+    m2 <- mean(d^2)
+    c(mean(d^3) / m2^1.5, mean(d^4) / m2^2 - 3)
+  }))
+  mom_st <- mom_st[match(fpca_obj$station_codes, rownames(mom_st)), ]
+  plot_bsa_range_vs_moments(r_st, mom_st[, 1], mom_st[, 2],
+                            out_dir = cfg$paths$paper_figures_supp)
+
   baus_rds <- readRDS(cfg$paths$cfrk_baus_rds)
   baus_sp <- baus_rds$GridBAUs
   baus_sp$altitude_trans <- baus_sp$Elevazione
