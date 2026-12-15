@@ -608,9 +608,10 @@ plot_bsa_score_cross_variogram <- function(scores, coords, out_dir = NULL) {
   score_cols <- paste0("score", seq_len(ncol(scores)))
   d <- as.data.frame(scores)
   colnames(d) <- score_cols
+  coords[, 1] <- coords[, 1] * 7 / 5
   colnames(coords) <- c("x", "y")
   pts <- sf::st_as_sf(cbind(coords, d), coords = c("x", "y"), crs = 4326)
-  pts <- sf::st_transform(pts, 32632)  # UTM 32N; distances in meters
+  pts <- sf::st_transform(pts, 32632)
   spdf <- sp::SpatialPointsDataFrame(sf::st_coordinates(pts), as.data.frame(pts)[, score_cols])
   g <- NULL
   for (nm in names(spdf)) {
@@ -620,13 +621,6 @@ plot_bsa_score_cross_variogram <- function(scores, coords, out_dir = NULL) {
   png(file.path(out_dir, "fig_bsa_score_cross_variogram.png"),
       width = 10, height = 10, units = "in", res = 200)
   print(plot(v))
-  # ids <- unique(v$id)
-  # par(mfrow = c(ceiling(length(ids) / 4), 4), mar = c(3, 3, 2, 1))
-  # for (id in ids) {  # base plot per series: gstat's plot() opens a stray device headless
-  #   vi <- v[v$id == id, ]
-  #   plot(vi$dist, vi$gamma, type = "b", pch = 16, cex = 0.6,
-  #        xlab = "lag (m)", ylab = "gamma", main = id)
-  # }
   dev.off()
   invisible(NULL)
 }
