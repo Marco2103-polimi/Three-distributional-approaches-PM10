@@ -188,7 +188,7 @@ evaluate_cfrk_cv_p45 <- function(cfg,
   invisible(summary_df)
 }
 
-generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
+generate_cv_wilcoxon_bh_tables <- function(cv_dir, fig_dir_supp) {
   ensure_dir(cv_dir)
   ensure_dir(fig_dir_supp)
   tbl_dir <- file.path(fig_dir_supp, "wilcoxon_tables")
@@ -216,10 +216,10 @@ generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
   }
 
   metric_specs <- list(
-    list(col = "RMSE_p",   title = "RMSE(p) - Pairwise Wilcoxon (Bonferroni)",       methods = c("Empirical", "UBK", "Frechet", "Local Frechet", "CFRK", "MQSR", "BSA-FRK"), cell_size = 1.65),
-    list(col = "RMSE_q95", title = "RMSE(q_0.95) - Pairwise Wilcoxon (Bonferroni)",  methods = c("Empirical", "Frechet", "Local Frechet", "MQSR", "BSA-FRK"),                 cell_size = 2.15),
-    list(col = "W2",       title = "Wasserstein (W2) - Pairwise Wilcoxon (Bonf.)",   methods = c("Empirical", "Frechet", "Local Frechet", "MQSR", "BSA-FRK"),                 cell_size = 2.15),
-    list(col = "CRPS",     title = "CRPS - Pairwise Wilcoxon (Bonferroni)",          methods = c("Empirical", "Frechet", "Local Frechet", "MQSR", "BSA-FRK"),                 cell_size = 2.15)
+    list(col = "RMSE_p",   title = "RMSE(p) - Pairwise Wilcoxon (BH)",          methods = c("Empirical", "UBK", "Frechet", "Local Frechet", "CFRK", "MQSR", "BSA-FRK"), cell_size = 1.65),
+    list(col = "RMSE_q95", title = "RMSE(q_0.95) - Pairwise Wilcoxon (BH)",     methods = c("Empirical", "Frechet", "Local Frechet", "MQSR", "BSA-FRK"),                 cell_size = 2.15),
+    list(col = "W2",       title = "Wasserstein (W2) - Pairwise Wilcoxon (BH)", methods = c("Empirical", "Frechet", "Local Frechet", "MQSR", "BSA-FRK"),                 cell_size = 2.15),
+    list(col = "CRPS",     title = "CRPS - Pairwise Wilcoxon (BH)",             methods = c("Empirical", "Frechet", "Local Frechet", "MQSR", "BSA-FRK"),                 cell_size = 2.15)
   )
 
   plots <- vector("list", length(metric_specs))
@@ -233,7 +233,7 @@ generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
     avail <- avail[keep]
     err_list <- err_list[keep]
 
-    res_k <- plot_pairwise_wilcox_bonf_table(
+    res_k <- plot_pairwise_wilcox_bh_table(
       error_list = err_list,
       method_names = avail,
       title = sp$title,
@@ -243,19 +243,19 @@ generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
     plots[[k]] <- res_k$plot
     df_k <- res_k$table
     df_k$Metric <- sp$col
-    df_k <- df_k[, c("Metric", "Row_Method", "Col_Method", "Hypothesis", "p_raw", "p_bonf", "Signif")]
+    df_k <- df_k[, c("Metric", "Row_Method", "Col_Method", "Hypothesis", "p_raw", "p_bh", "Signif")]
     csv_parts[[k]] <- df_k
 
     w_ind <- if (length(avail) >= 7L) 12.2 else if (length(avail) >= 6L) 11 else 9.5
     h_ind <- if (length(avail) >= 6L) 7.5 else 6.0
     ggplot2::ggsave(
-      filename = file.path(tbl_dir, paste0("wilcox_bonf_", sp$col, ".png")),
+      filename = file.path(tbl_dir, paste0("wilcox_bh_", sp$col, ".png")),
       plot = res_k$plot, device = "png", width = w_ind, height = h_ind, dpi = 300, bg = "white"
     )
   }
 
   combined <- gridExtra::arrangeGrob(grobs = plots, nrow = 2, ncol = 2)
-  supp_png <- file.path(fig_dir_supp, "fig_supp_cv_wilcoxon_bonferroni_2x2.png")
+  supp_png <- file.path(fig_dir_supp, "fig_supp_cv_wilcoxon_bh_2x2.png")
   ggplot2::ggsave(
     filename = supp_png, plot = combined, device = "png",
     width = 20, height = 15, dpi = 300, bg = "white"
@@ -263,7 +263,7 @@ generate_cv_wilcoxon_bonferroni_tables <- function(cv_dir, fig_dir_supp) {
 
   all_tbl <- do.call(rbind, csv_parts)
   rownames(all_tbl) <- NULL
-  csv_path <- file.path(cv_dir, "cv_wilcoxon_bonferroni_pvalues.csv")
+  csv_path <- file.path(cv_dir, "cv_wilcoxon_bh_pvalues.csv")
   write.csv(all_tbl, file = csv_path, row.names = FALSE)
 
   invisible(list(table = all_tbl, plots = plots, supp_png = supp_png, csv_path = csv_path))

@@ -1167,64 +1167,79 @@ plot_showcase_densities_multi <- function(densities_by_model,
   invisible(out_path)
 }
 
-plot_pairwise_wilcox_bonf_table <- function(error_list,
-                                            method_names,
-                                            title = "",
-                                            font_size_cells = 3.2,
-                                            font_size_labels = 11) {
+plot_pairwise_wilcox_bh_table <- function(error_list,
+                                          method_names,
+                                          title = "",
+                                          font_size_cells = 3.2,
+                                          font_size_labels = 11) {
   n_m <- length(error_list)
   if (n_m < 2L || n_m != length(method_names)) {
-    stop("plot_pairwise_wilcox_bonf_table() requires >= 2 matching error vectors and method names.")
+    stop("plot_pairwise_wilcox_bh_table() requires >= 2 matching error vectors and method names.")
   }
 
   m_tests <- n_m * (n_m - 1L) / 2L
-  rows_out <- list()
-  plot_rows <- list()
+  pair_specs <- vector("list", m_tests)
+  p_raw_vec <- numeric(m_tests)
+  idx <- 0L
 
   for (i in seq_len(n_m - 1L)) {
     for (j in (i + 1L):n_m) {
+      idx <- idx + 1L
       d_ij <- as.numeric(error_list[[i]]) - as.numeric(error_list[[j]])
       p_raw <- suppressWarnings(stats::wilcox.test(d_ij, mu = 0, alternative = "greater")$p.value)
-      p_bonf <- pmin(p_raw * m_tests, 1)
-
-      signif <- as.character(stats::symnum(
-        p_bonf,
-        corr = FALSE,
-        cutpoints = c(0, 0.001, 0.01, 0.05, 0.1, 1),
-        symbols = c("***", "**", "*", ".", "")
-      ))
-      p_str <- if (p_bonf < 0.001) "<0.001" else sprintf("%.3f", p_bonf)
-      hyp_str <- paste0("H1: ", method_names[j], " better than ", method_names[i])
-      star_sfx <- if (nzchar(signif)) paste0(" ", signif) else ""
-      lbl <- paste0("H1: ", method_names[j], "\nbetter than ", method_names[i], "\np = ", p_str, star_sfx)
-
-      fill_cat <- cut(
-        p_bonf,
-        breaks = c(-Inf, 0.01, 0.05, 0.1, Inf),
-        labels = c("< 0.01", "0.01 - 0.05", "0.05 - 0.10", ">= 0.10"),
-        right = FALSE
-      )
-      txt_col <- if (p_bonf < 0.01) "white" else "black"
-
-      rows_out[[length(rows_out) + 1L]] <- data.frame(
-        Row_Method = method_names[i],
-        Col_Method = method_names[j],
-        Hypothesis = hyp_str,
-        p_raw      = p_raw,
-        p_bonf     = p_bonf,
-        Signif     = signif,
-        stringsAsFactors = FALSE
-      )
-
-      plot_rows[[length(plot_rows) + 1L]] <- data.frame(
-        Row      = factor(method_names[i], levels = rev(method_names)),
-        Col      = factor(method_names[j], levels = method_names),
-        label    = lbl,
-        fill_cat = fill_cat,
-        txt_col  = txt_col,
-        stringsAsFactors = FALSE
-      )
+      pair_specs[[idx]] <- list(i = i, j = j, p_raw = p_raw)
+      p_raw_vec[idx] <- p_raw
     }
+  }
+
+  p_bh_vec <- stats::p.adjust(p_raw_vec, method = "BH")
+  rows_out <- vector("list", m_tests)
+  plot_rows <- vector("list", m_tests)
+
+  for (k in seq_len(m_tests)) {
+    sp <- pair_specs[[k]]
+    i <- sp$i
+    j <- sp$j
+    p_raw <- sp$p_raw
+    p_bh <- p_bh_vec[k]
+
+    signif <- as.character(stats::symnum(
+      p_bh,
+      corr = FALSE,
+      cutpoints = c(0, 0.001, 0.01, 0.05, 0.1, 1),
+      symbols = c("***", "**", "*", ".", "")
+    ))
+    p_str <- if (p_bh < 0.001) "<0.001" else sprintf("%.3f", p_bh)
+    hyp_str <- paste0("H1: ", method_names[j], " better than ", method_names[i])
+    star_sfx <- if (nzchar(signif)) paste0(" ", signif) else ""
+    lbl <- paste0("H1: ", method_names[j], "\nbetter than ", method_names[i], "\np = ", p_str, star_sfx)
+
+    fill_cat <- cut(
+      p_bh,
+      breaks = c(-Inf, 0.01, 0.05, 0.1, Inf),
+      labels = c("< 0.01", "0.01 - 0.05", "0.05 - 0.10", ">= 0.10"),
+      right = FALSE
+    )
+    txt_col <- if (p_bh < 0.01) "white" else "black"
+
+    rows_out[[k]] <- data.frame(
+      Row_Method = method_names[i],
+      Col_Method = method_names[j],
+      Hypothesis = hyp_str,
+      p_raw      = p_raw,
+      p_bh       = p_bh,
+      Signif     = signif,
+      stringsAsFactors = FALSE
+    )
+
+    plot_rows[[k]] <- data.frame(
+      Row      = factor(method_names[i], levels = rev(method_names)),
+      Col      = factor(method_names[j], levels = method_names),
+      label    = lbl,
+      fill_cat = fill_cat,
+      txt_col  = txt_col,
+      stringsAsFactors = FALSE
+    )
   }
 
   df_out <- do.call(rbind, rows_out)
@@ -1247,7 +1262,7 @@ plot_pairwise_wilcox_bonf_table <- function(error_list,
         ">= 0.10"     = "#f0f0f0"
       ),
       drop = FALSE,
-      name = "p-value (Bonf.)"
+      name = "p-value (BH)"
     ) +
     ggplot2::scale_x_discrete(position = "top", limits = method_names, drop = FALSE) +
     ggplot2::scale_y_discrete(limits = rev(method_names), drop = FALSE) +
@@ -1255,7 +1270,7 @@ plot_pairwise_wilcox_bonf_table <- function(error_list,
       title = title,
       x = "",
       y = "",
-      caption = sprintf("Upper triangle unilateral Wilcoxon (m = %d tests, Bonf.); *** p<0.001, ** p<0.01, * p<0.05, . p<0.1", m_tests)
+      caption = sprintf("Upper triangle unilateral Wilcoxon (m = %d tests, BH); *** p<0.001, ** p<0.01, * p<0.05, . p<0.1", m_tests)
     ) +
     ggplot2::theme_minimal(base_size = font_size_labels) +
     ggplot2::theme(

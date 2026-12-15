@@ -35,9 +35,9 @@ run_step05_cv_analysis <- function(cfg) {
     summaries[["BSA-FRK"]] <- evaluate_bsa_frk_cv(cfg, cv_dir = cfg$paths$outputs_cv_s30, fig_dir = cfg$paths$paper_figures_main)
   }
 
-  # 5. Pairwise unilateral Wilcoxon Bonferroni tables & supplementary p_2 RMSE boxplot
+  # 5. Pairwise unilateral Wilcoxon BH tables & supplementary p_2 RMSE boxplot
   cat("  Step 05: Generating CV summary tables and figures...\n")
-  generate_cv_wilcoxon_bonferroni_tables(
+  generate_cv_wilcoxon_bh_tables(
     cv_dir = cfg$paths$outputs_cv_s30,
     fig_dir_supp = cfg$paths$paper_figures_supp
   )
