@@ -123,7 +123,8 @@ run_bsa_frk_boot <- function(cfg,
         df_centraline = d0_meta$df_centraline,
         df_q1_st = rep_data$df_q1_st,
         df_q99_st = rep_data$df_q99_st,
-        bp = bp
+        bp = bp,
+        station_codes_target = station_codes[rep_data$idx_st]
       )
 
       idx_st <- match(fpca_obj$station_codes, station_codes)
@@ -155,7 +156,8 @@ run_bsa_frk_boot <- function(cfg,
         basis_obj = cache$basis_obj,
         target_comuni_utm = comuni_utm,
         all_comuni_utm = comuni_utm,
-        bp = bp
+        bp = bp,
+        average_in_BAU = FALSE
       )
 
       z_grid <- fpca_obj$z_grid
@@ -213,6 +215,7 @@ run_bsa_frk_boot <- function(cfg,
       elapsed_b <- proc.time()[[3L]] - t_b
       rep_obj <- list(
         replicate          = as.integer(b),
+        n_stations_boot    = length(rep_data$idx_st),
         n_stations_unique  = length(rep_data$uniq_idx),
         n_na_imputed       = score_fit$n_na_imputed,
         id_area            = as.character(muni_targets$id_area),

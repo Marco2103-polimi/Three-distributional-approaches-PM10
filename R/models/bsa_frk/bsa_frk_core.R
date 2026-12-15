@@ -18,7 +18,8 @@ compute_bsa_aligned_fpca <- function(df_obs,
                                      df_q1_st,
                                      df_q99_st,
                                      bp,
-                                     CV_error_plot_dir = NULL) {
+                                     CV_error_plot_dir = NULL,
+                                     station_codes_target = NULL) {
   station_codes <- as.character(df_centraline$air_quality_station_nat_code)
   obs_codes <- as.character(df_obs$air_quality_station_nat_code)
 
@@ -94,7 +95,19 @@ compute_bsa_aligned_fpca <- function(df_obs,
     file = tempfile(fileext = ".toremove")
   )
   
-  densities_matrix <- aligned_smoothed$Y
+  if (!is.null(station_codes_target)) {
+    out_station_codes <- as.character(station_codes_target)
+    idx_expand <- match(out_station_codes, station_codes)
+    if (anyNA(idx_expand)) {
+      stop("Missing station code(s) in station_codes_target for compute_bsa_aligned_fpca().")
+    }
+    densities_matrix <- aligned_smoothed$Y[idx_expand, , drop = FALSE]
+    rep_labels <- sprintf("%s__%03d", out_station_codes, seq_along(out_station_codes))
+  } else {
+    densities_matrix <- aligned_smoothed$Y
+    out_station_codes <- station_codes
+    rep_labels <- station_codes
+  }
   z_grid <- seq(0, 1, length.out = bp$spline_num_points)
 
   integrals <- apply(densities_matrix, 1L, function(y) simpson_rule(z_grid, log(y)))
@@ -111,7 +124,7 @@ compute_bsa_aligned_fpca <- function(df_obs,
     basisobj = bspline_basis,
     fdnames = list(
       "time" = seq_len(bp$spline_num_points),
-      "reps" = station_codes,
+      "reps" = rep_labels,
       "values" = "values"
     ),
     lambda = bp$clr_lambda
@@ -124,7 +137,7 @@ compute_bsa_aligned_fpca <- function(df_obs,
   list(
     fpca = fpca,
     scores = fpca$scores,
-    station_codes = station_codes,
+    station_codes = out_station_codes,
     varprop = fpca$varprop,
     z_grid = z_grid,
     mean_eval = mean_eval,
@@ -242,6 +255,7 @@ fit_predict_bsa_frk_scores <- function(stations_sp,
         basis = bas_obj,
         BAUs = bs_sp,
         est_error = TRUE,
+        average_in_BAU = average_in_BAU,
         response = "gaussian",
         K_type = k_type_arg
       )
@@ -463,7 +477,8 @@ fit_predict_bsa_frk_scores_serial <- function(stations_sp,
                                               basis_obj,
                                               target_comuni_utm,
                                               all_comuni_utm,
-                                              bp) {
+                                              bp,
+                                              average_in_BAU = TRUE) {
   suppressPackageStartupMessages({
     requireNamespace("FRK", quietly = TRUE)
     requireNamespace("sp", quietly = TRUE)
@@ -488,6 +503,7 @@ fit_predict_bsa_frk_scores_serial <- function(stations_sp,
         basis = basis_obj,
         BAUs = baus_sp,
         est_error = TRUE,
+        average_in_BAU = average_in_BAU,
         response = "gaussian",
         K_type = bp$k_type
       )
