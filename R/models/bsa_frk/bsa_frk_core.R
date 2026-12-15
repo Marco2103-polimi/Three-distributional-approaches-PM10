@@ -592,6 +592,7 @@ plot_bsa_score_cross_variogram <- function(scores, coords, out_dir = NULL) {
   score_cols <- paste0("score", seq_len(ncol(scores)))
   d <- as.data.frame(scores)
   colnames(d) <- score_cols
+  coords[, 1] <- coords[, 1] * 7 / 5 # Since MQSR multiplies lon per 5/7
   colnames(coords) <- c("x", "y")
   pts <- sf::st_as_sf(cbind(coords, d), coords = c("x", "y"), crs = 4326)
   pts <- sf::st_transform(pts, 32632)  # UTM 32N; distances in meters
