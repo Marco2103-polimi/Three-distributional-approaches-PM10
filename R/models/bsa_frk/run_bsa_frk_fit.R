@@ -30,6 +30,11 @@ run_bsa_frk_fit <- function(cfg) {
   plot_bsa_range_vs_moments(r_st, mom_st[, 1], mom_st[, 2],
                             out_dir = cfg$paths$paper_figures_supp)
 
+  coords_st <- cbind(df_q1_st$x[match(fpca_obj$station_codes, df_q1_st$nat_code)],
+                     df_q1_st$y[match(fpca_obj$station_codes, df_q1_st$nat_code)])
+  plot_bsa_score_cross_variogram(fpca_obj$scores, coords_st,
+                                 out_dir = cfg$paths$paper_figures_supp)
+
   baus_rds <- readRDS(cfg$paths$cfrk_baus_rds)
   baus_sp <- baus_rds$GridBAUs
   baus_sp$altitude_trans <- baus_sp$Elevazione
