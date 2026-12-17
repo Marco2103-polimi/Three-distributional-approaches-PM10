@@ -13,3 +13,9 @@ run_extra_analyses.R
 Rplots.pdf
 .DS_Store
 Thumbs.db
+main_paper.pdf
+responses.pdf
+supplementary.pdf
+data/R0*_21.zip
+data/nord_italia.gpkg
+data/eudem_cut_nord.tif
