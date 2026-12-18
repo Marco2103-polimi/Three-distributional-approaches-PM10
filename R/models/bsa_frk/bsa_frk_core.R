@@ -136,6 +136,7 @@ compute_bsa_aligned_fpca <- function(df_obs,
 
   list(
     fpca = fpca,
+    clr_fd = clr_fd,
     scores = fpca$scores,
     station_codes = out_station_codes,
     varprop = fpca$varprop,
@@ -621,6 +622,20 @@ plot_bsa_score_cross_variogram <- function(scores, coords, out_dir = NULL) {
   png(file.path(out_dir, "fig_bsa_score_cross_variogram.png"),
       width = 10, height = 10, units = "in", res = 200)
   print(plot(v))
+  dev.off()
+  invisible(NULL)
+}
+
+# clr-transformed densities for all stations
+plot_bsa_clr_densities <- function(clr_fd, z_grid, out_dir = NULL) {
+  if (is.null(out_dir)) return(invisible(NULL))
+  ensure_dir(out_dir)
+  clr_curves <- fda::eval.fd(z_grid, clr_fd)
+  png(file.path(out_dir, "fig_bsa_clr_densities.png"),
+      width = 10, height = 7, units = "in", res = 200)
+  graphics::matplot(z_grid, clr_curves, type = "l", lty = 1, col = "grey70",
+                    xlab = "z (aligned support [0,1])", ylab = "clr(f)(z)",
+                    main = paste("clr-transformed densities, all", ncol(clr_curves), "stations"))
   dev.off()
   invisible(NULL)
 }

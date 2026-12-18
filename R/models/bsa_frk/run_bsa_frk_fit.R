@@ -35,6 +35,8 @@ run_bsa_frk_fit <- function(cfg) {
   plot_bsa_score_cross_variogram(fpca_obj$scores, coords_st,
                                  out_dir = cfg$paths$paper_figures_supp)
 
+  plot_bsa_clr_densities(fpca_obj$clr_fd, fpca_obj$z_grid, out_dir = cfg$paths$paper_figures_supp)
+
   baus_rds <- readRDS(cfg$paths$cfrk_baus_rds)
   baus_sp <- baus_rds$GridBAUs
   baus_sp$altitude_trans <- baus_sp$Elevazione
