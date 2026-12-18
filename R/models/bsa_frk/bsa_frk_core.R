@@ -212,6 +212,7 @@ fit_predict_bsa_frk_scores <- function(stations_sp,
                                        baus_sp,
                                        comuni_utm,
                                        nres = 2L,
+                                       average_in_BAU = TRUE,
                                        bp,
                                        n_workers = 4L) {
   suppressPackageStartupMessages({
@@ -246,7 +247,16 @@ fit_predict_bsa_frk_scores <- function(stations_sp,
     TRUE
   })
 
-  fit_one_score <- function(l_idx, st_sp, bs_sp, bas_obj, com_utm, k_type_arg, bau_to_comuni) {
+  fit_one_score <- function(
+    l_idx, 
+    st_sp, 
+    bs_sp, 
+    bas_obj, 
+    com_utm, 
+    k_type_arg, 
+    bau_to_comuni, 
+    average_in_BAU
+  ) {
     t_s <- proc.time()[[3L]]
     fml <- stats::as.formula(sprintf("score%d ~ altitude_trans + densPOP21_trans", l_idx))
     suppressWarnings(suppressMessages(invisible(utils::capture.output({
@@ -283,7 +293,8 @@ fit_predict_bsa_frk_scores <- function(stations_sp,
     bas_obj = basis_obj,
     com_utm = comuni_utm,
     k_type_arg = bp$k_type,
-    bau_to_comuni = bsa_frk_bau_to_comuni_mean
+    bau_to_comuni = bsa_frk_bau_to_comuni_mean, 
+    average_in_BAU = average_in_BAU
   )
 
   score_mat <- do.call(cbind, lapply(score_results, function(r) r$mu))
